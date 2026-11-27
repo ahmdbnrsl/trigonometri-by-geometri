@@ -1,3 +1,13 @@
+import {
+  AngleUnit,
+  computeRadianSymbolic,
+  formatAnglePlain,
+  formatDegreeNumber,
+  isOneRadianAngle,
+  RadianSymbolic,
+  snapNearInteger,
+} from './radianMath';
+
 export type TrigMode = 'sin' | 'cos' | 'tan';
 
 export type Quadrant = 'I' | 'II' | 'III' | 'IV' | 'axis';
@@ -30,12 +40,20 @@ export interface SymbolicValue {
 }
 
 export interface TrigState {
-  /** Displayed angle in degrees, clamped/wrapped within [0, 360] */
+  /** Displayed angle in degrees, clamped/wrapped within [0, 360] with full precision preserved */
   angleDeg: number;
+  /** Clean formatted degree string without ° (e.g., "120" or "57.2958") */
+  angleDegFormatted: string;
   /** Normalized angle in [0, 360) for periodic math */
   normalizedDeg: number;
   /** Angle in radians */
   angleRad: number;
+  /** Exact symbolic π-fraction or 1-rad representation of θ */
+  angleRadSymbolic: RadianSymbolic;
+  /** True when θ is exact 1 radian (≈ 57.2958°) */
+  isOneRadian: boolean;
+  /** Arc length s = rθ on the unit circle (r = 1 -> s = θ in radians) */
+  arcLength: number;
   /** True if angle lies directly on a coordinate axis (0°, 90°, 180°, 270°, 360°) */
   isAxisAngle: boolean;
   /** Which coordinate axis, or null when inside a quadrant */
@@ -48,10 +66,18 @@ export interface TrigState {
   locationLabel: string;
   /** Acute reference angle α in (0, 90) when in a quadrant; 0 or 90 on axis (flag isAxisAngle guards UI) */
   referenceAngleDeg: number;
-  /** Formula relating θ and α, e.g., "180° − 60°" or "180° + 45°" */
+  /** Clean formatted reference angle degree string without ° */
+  refAngleDegFormatted: string;
+  /** Exact symbolic π-fraction or decimal representation of reference angle α */
+  refRadSymbolic: RadianSymbolic;
+  /** Formula relating θ and α in degrees, e.g., "120° = 180° − 60°" */
   angleRelationExpr: string;
-  /** Formula finding α from θ, e.g., "180° − 120° = 60°" */
+  /** Formula finding α from θ in degrees, e.g., "α = 180° − 120° = 60°" */
   referenceFormulaExpr: string;
+  /** Formula relating θ and α in radians, e.g., "2π/3 = π − π/3" */
+  radRelationExpr: string;
+  /** Formula finding α from θ in radians, e.g., "α = π − 2π/3 = π/3" */
+  radReferenceFormulaExpr: string;
   /** Numeric Cartesian x = cos(θ), snapped cleanly near zero */
   x: number;
   /** Numeric Cartesian y = sin(θ), snapped cleanly near zero */
@@ -342,22 +368,26 @@ function getExactRefValues(
 
 export function clampAngle(raw: number): number {
   if (!Number.isFinite(raw)) return 0;
-  const rounded = Math.round(raw);
-  if (rounded < 0) {
-    const mod = ((rounded % 360) + 360) % 360;
-    return mod;
+  const snapped = snapNearInteger(raw);
+  if (snapped < 0) {
+    const mod = ((snapped % 360) + 360) % 360;
+    return snapNearInteger(mod);
   }
-  if (rounded > 360) {
-    const mod = rounded % 360;
-    return mod === 0 ? 360 : mod;
+  if (snapped > 360) {
+    const mod = snapped % 360;
+    return snapNearInteger(mod === 0 ? 360 : mod);
   }
-  return rounded;
+  return snapped;
 }
 
 export function computeTrigState(inputDeg: number): TrigState {
   const angleDeg = clampAngle(inputDeg);
+  const angleDegFormatted = formatDegreeNumber(angleDeg);
   const normalizedDeg = angleDeg === 360 ? 0 : angleDeg;
   const angleRad = (angleDeg * Math.PI) / 180;
+  const angleRadSymbolic = computeRadianSymbolic(angleDeg);
+  const isOneRadian = isOneRadianAngle(angleDeg);
+  const arcLength = angleRad; // On unit circle r = 1, s = rθ = θ
 
   let isAxisAngle = false;
   let axisPosition: AxisPosition = null;
@@ -375,7 +405,7 @@ export function computeTrigState(inputDeg: number): TrigState {
     quadrant = 'axis';
     locationLabel = 'Sumbu x Positif';
     referenceAngleDeg = 0;
-    angleRelationExpr = `${angleDeg}° berada tepat pada sumbu x positif`;
+    angleRelationExpr = `${angleDegFormatted}° berada tepat pada sumbu x positif`;
     referenceFormulaExpr = 'Berada di sumbu koordinat (bukan sudut lancip kuadran)';
   } else if (angleDeg === 90) {
     isAxisAngle = true;
@@ -408,29 +438,65 @@ export function computeTrigState(inputDeg: number): TrigState {
     quadrant = 'I';
     locationLabel = 'Kuadran I';
     referenceAngleDeg = angleDeg;
-    angleRelationExpr = `${angleDeg}° = ${referenceAngleDeg}°`;
-    referenceFormulaExpr = `α = θ = ${referenceAngleDeg}°`;
+    angleRelationExpr = `${angleDegFormatted}° = ${formatDegreeNumber(referenceAngleDeg)}°`;
+    referenceFormulaExpr = `α = θ = ${formatDegreeNumber(referenceAngleDeg)}°`;
   } else if (angleDeg > 90 && angleDeg < 180) {
     quadrant = 'II';
     locationLabel = 'Kuadran II';
-    referenceAngleDeg = 180 - angleDeg;
-    angleRelationExpr = `${angleDeg}° = 180° ${MINUS} ${referenceAngleDeg}°`;
-    referenceFormulaExpr = `α = 180° ${MINUS} ${angleDeg}° = ${referenceAngleDeg}°`;
+    referenceAngleDeg = snapNearInteger(180 - angleDeg);
+    const refFmt = formatDegreeNumber(referenceAngleDeg);
+    angleRelationExpr = `${angleDegFormatted}° = 180° ${MINUS} ${refFmt}°`;
+    referenceFormulaExpr = `α = 180° ${MINUS} ${angleDegFormatted}° = ${refFmt}°`;
   } else if (angleDeg > 180 && angleDeg < 270) {
     quadrant = 'III';
     locationLabel = 'Kuadran III';
-    referenceAngleDeg = angleDeg - 180;
-    angleRelationExpr = `${angleDeg}° = 180° + ${referenceAngleDeg}°`;
-    referenceFormulaExpr = `α = ${angleDeg}° ${MINUS} 180° = ${referenceAngleDeg}°`;
+    referenceAngleDeg = snapNearInteger(angleDeg - 180);
+    const refFmt = formatDegreeNumber(referenceAngleDeg);
+    angleRelationExpr = `${angleDegFormatted}° = 180° + ${refFmt}°`;
+    referenceFormulaExpr = `α = ${angleDegFormatted}° ${MINUS} 180° = ${refFmt}°`;
   } else {
     quadrant = 'IV';
     locationLabel = 'Kuadran IV';
-    referenceAngleDeg = 360 - angleDeg;
-    angleRelationExpr = `${angleDeg}° = 360° ${MINUS} ${referenceAngleDeg}°`;
-    referenceFormulaExpr = `α = 360° ${MINUS} ${angleDeg}° = ${referenceAngleDeg}°`;
+    referenceAngleDeg = snapNearInteger(360 - angleDeg);
+    const refFmt = formatDegreeNumber(referenceAngleDeg);
+    angleRelationExpr = `${angleDegFormatted}° = 360° ${MINUS} ${refFmt}°`;
+    referenceFormulaExpr = `α = 360° ${MINUS} ${angleDegFormatted}° = ${refFmt}°`;
   }
 
-  const exactRef = getExactRefValues(referenceAngleDeg);
+  const refAngleDegFormatted = formatDegreeNumber(referenceAngleDeg);
+  const refRadSymbolic = computeRadianSymbolic(referenceAngleDeg);
+
+  const thetaRadLabel = angleRadSymbolic.isExact
+    ? angleRadSymbolic.isExactOneRad
+      ? '1 rad'
+      : angleRadSymbolic.plainText
+    : `${angleRadSymbolic.decimalText} rad`;
+  const refRadLabel = refRadSymbolic.isExact
+    ? refRadSymbolic.isExactOneRad
+      ? '1 rad'
+      : refRadSymbolic.plainText
+    : `${refRadSymbolic.decimalText} rad`;
+
+  let radRelationExpr = '';
+  let radReferenceFormulaExpr = '';
+  if (isAxisAngle) {
+    radRelationExpr = `${thetaRadLabel} berada tepat pada ${axisLabel?.toLowerCase() ?? 'sumbu koordinat'}`;
+    radReferenceFormulaExpr = referenceFormulaExpr;
+  } else if (quadrant === 'I') {
+    radRelationExpr = `${thetaRadLabel} = ${refRadLabel}`;
+    radReferenceFormulaExpr = `α = θ = ${refRadLabel}`;
+  } else if (quadrant === 'II') {
+    radRelationExpr = `${thetaRadLabel} = π ${MINUS} ${refRadLabel}`;
+    radReferenceFormulaExpr = `α = π ${MINUS} ${thetaRadLabel} = ${refRadLabel}`;
+  } else if (quadrant === 'III') {
+    radRelationExpr = `${thetaRadLabel} = π + ${refRadLabel}`;
+    radReferenceFormulaExpr = `α = ${thetaRadLabel} ${MINUS} π = ${refRadLabel}`;
+  } else {
+    radRelationExpr = `${thetaRadLabel} = 2π ${MINUS} ${refRadLabel}`;
+    radReferenceFormulaExpr = `α = 2π ${MINUS} ${thetaRadLabel} = ${refRadLabel}`;
+  }
+
+  const exactRef = Number.isInteger(referenceAngleDeg) ? getExactRefValues(referenceAngleDeg) : null;
   const isSpecialAngle = exactRef !== null;
 
   const refRad = (referenceAngleDeg * Math.PI) / 180;
@@ -484,16 +550,24 @@ export function computeTrigState(inputDeg: number): TrigState {
 
   return {
     angleDeg,
+    angleDegFormatted,
     normalizedDeg,
     angleRad,
+    angleRadSymbolic,
+    isOneRadian,
+    arcLength,
     isAxisAngle,
     axisPosition,
     axisLabel,
     quadrant,
     locationLabel,
     referenceAngleDeg,
+    refAngleDegFormatted,
+    refRadSymbolic,
     angleRelationExpr,
     referenceFormulaExpr,
+    radRelationExpr,
+    radReferenceFormulaExpr,
     x,
     y,
     r: 1,
@@ -586,12 +660,18 @@ export function getQuadrantSignInfo(quadrant: Quadrant): {
   }
 }
 
-export function getConceptualSummary(state: TrigState, mode: TrigMode): {
+export function getConceptualSummary(
+  state: TrigState,
+  mode: TrigMode,
+  unit: AngleUnit = 'deg'
+): {
   headline: string;
   paragraphs: string[];
   keyTakeaway: string;
 } {
   const { angleDeg, quadrant, referenceAngleDeg, isAxisAngle, axisPosition } = state;
+  const angleLabel = formatAnglePlain(angleDeg, unit, { compactBoth: true });
+  const refLabel = formatAnglePlain(referenceAngleDeg, unit, { compactBoth: true });
 
   if (isAxisAngle) {
     const coordText =
@@ -605,23 +685,26 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
 
     if (mode === 'tan' && (axisPosition === 'positive-y' || axisPosition === 'negative-y')) {
       return {
-        headline: `Mengapa tan(${angleDeg}°) tidak terdefinisi?`,
+        headline: `Mengapa tan(${angleLabel}) tidak terdefinisi?`,
         paragraphs: [
-          `Pada sudut ${angleDeg}°, titik P berhenti tepat di ${state.axisLabel} pada koordinat ${coordText}.`,
+          `Pada sudut ${angleLabel}, titik P berhenti tepat di ${state.axisLabel} pada koordinat ${coordText}.`,
           `Nilai tangen dihitung dari perbandingan posisi vertikal terhadap horizontal, yaitu y / x. Karena koordinat x bernilai 0, pembagian dengan nol tidak memiliki hasil yang terdefinisi dalam matematika.`,
           `Secara geometris, garis jari-jari berdiri tegak lurus tanpa perpindahan mendatar sama sekali, sehingga kemiringannya tidak berhingga.`,
         ],
-        keyTakeaway: 'Tangen tidak terdefinisi setiap kali cos(θ) = x = 0, yaitu pada sudut 90° dan 270°.',
+        keyTakeaway:
+          unit === 'deg'
+            ? 'Tangen tidak terdefinisi setiap kali cos(θ) = x = 0, yaitu pada sudut 90° dan 270°.'
+            : 'Tangen tidak terdefinisi setiap kali cos(θ) = x = 0, yaitu pada sudut 90° (π/2) dan 270° (3π/2).',
       };
     }
 
     if (mode === 'sin') {
       return {
-        headline: `Mengapa sin(${angleDeg}°) bernilai ${state.sin.plainText}?`,
+        headline: `Mengapa sin(${angleLabel}) bernilai ${state.sin.plainText}?`,
         paragraphs: [
-          `Pada sudut ${angleDeg}°, titik P terletak tepat di ${state.axisLabel} dengan koordinat ${coordText}. Karena titik ini berada di sumbu, tidak terbentuk segitiga siku-siku.`,
+          `Pada sudut ${angleLabel}, titik P terletak tepat di ${state.axisLabel} dengan koordinat ${coordText}. Karena titik ini berada di sumbu, tidak terbentuk segitiga siku-siku.`,
           `Namun definisi lingkaran satuan tetap berlaku: dengan jari-jari r = 1, nilai sinus selalu sama dengan koordinat vertikal y.`,
-          `Karena posisi vertikal titik P adalah y = ${state.sin.plainText}, maka sin(${angleDeg}°) = ${state.sin.plainText} / 1 = ${state.sin.plainText}.`,
+          `Karena posisi vertikal titik P adalah y = ${state.sin.plainText}, maka sin(${angleLabel}) = ${state.sin.plainText} / 1 = ${state.sin.plainText}.`,
         ],
         keyTakeaway: 'Definisi lingkaran satuan (x = cos θ, y = sin θ) tetap bekerja mulus meski segitiga siku-siku menyusut ke sumbu.',
       };
@@ -629,20 +712,20 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
 
     if (mode === 'cos') {
       return {
-        headline: `Mengapa cos(${angleDeg}°) bernilai ${state.cos.plainText}?`,
+        headline: `Mengapa cos(${angleLabel}) bernilai ${state.cos.plainText}?`,
         paragraphs: [
-          `Pada sudut ${angleDeg}°, titik P terletak tepat di ${state.axisLabel} dengan koordinat ${coordText}.`,
+          `Pada sudut ${angleLabel}, titik P terletak tepat di ${state.axisLabel} dengan koordinat ${coordText}.`,
           `Pada lingkaran satuan berjari-jari r = 1, cosinus menunjukkan koordinat horizontal x dari titik P.`,
-          `Karena posisi mendatar titik P adalah x = ${state.cos.plainText}, maka cos(${angleDeg}°) = ${state.cos.plainText} / 1 = ${state.cos.plainText}.`,
+          `Karena posisi mendatar titik P adalah x = ${state.cos.plainText}, maka cos(${angleLabel}) = ${state.cos.plainText} / 1 = ${state.cos.plainText}.`,
         ],
         keyTakeaway: 'Cosinus selalu membaca posisi mendatar x pada lingkaran satuan berjari-jari 1.',
       };
     }
 
     return {
-      headline: `Mengapa tan(${angleDeg}°) bernilai 0?`,
+      headline: `Mengapa tan(${angleLabel}) bernilai 0?`,
       paragraphs: [
-        `Pada sudut ${angleDeg}°, titik P berada di ${state.axisLabel} pada koordinat ${coordText}.`,
+        `Pada sudut ${angleLabel}, titik P berada di ${state.axisLabel} pada koordinat ${coordText}.`,
         `Karena titik P tepat berada di sumbu x, posisi vertikalnya y = 0 sementara posisi horizontalnya x = ${state.cos.plainText} (bukan nol).`,
         `Maka perbandingan y / x = 0 / (${state.cos.plainText}) = 0.`,
       ],
@@ -656,17 +739,17 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
     const signWord = state.sin.sign > 0 ? 'positif' : 'negatif';
     const posWord = state.sin.sign > 0 ? 'di atas' : 'di bawah';
     return {
-      headline: `Mengapa sin(${angleDeg}°) bernilai ${signWord}?`,
+      headline: `Mengapa sin(${angleLabel}) bernilai ${signWord}?`,
       paragraphs: [
-        `Sinus membaca posisi vertikal (koordinat y) dibandingkan dengan jari-jari lingkaran r = 1. Pada sudut ${angleDeg}°, titik P berada di ${state.locationLabel}, yaitu ${posWord} sumbu horizontal x, sehingga koordinat y bernilai ${signWord}.`,
+        `Sinus membaca posisi vertikal (koordinat y) dibandingkan dengan jari-jari lingkaran r = 1. Pada sudut ${angleLabel}, titik P berada di ${state.locationLabel}, yaitu ${posWord} sumbu horizontal x, sehingga koordinat y bernilai ${signWord}.`,
         quadrant === 'I'
           ? `Karena berada langsung di Kuadran I, tinggi vertikal segitiga sama dengan panjang sisi depan |y| = ${state.absY.plainText}.`
-          : `Bandingkan dengan segitiga acuan bersudut ${referenceAngleDeg}° di Kuadran I: panjang sisi tegak (Depan) keduanya sama persis (${state.absY.plainText}), karena panjang sisi geometris tidak pernah negatif. Yang berubah hanyalah arah koordinat y akibat pencerminan.`,
+          : `Bandingkan dengan segitiga acuan bersudut ${refLabel} di Kuadran I: panjang sisi tegak (Depan) keduanya sama persis (${state.absY.plainText}), karena panjang sisi geometris tidak pernah negatif. Yang berubah hanyalah arah koordinat y akibat pencerminan.`,
       ],
       keyTakeaway:
         quadrant === 'I'
           ? 'Di atas sumbu x, koordinat y positif sehingga sinus selalu positif.'
-          : `Panjang sisi geometris selalu tak negatif (|y| = ${state.absY.plainText}), sedangkan tanda ${signWord} pada sin(${angleDeg}°) berasal dari posisi koordinat y ${posWord} sumbu x.`,
+          : `Panjang sisi geometris selalu tak negatif (|y| = ${state.absY.plainText}), sedangkan tanda ${signWord} pada sin(${angleLabel}) berasal dari posisi koordinat y ${posWord} sumbu x.`,
     };
   }
 
@@ -674,14 +757,14 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
     const signWord = state.cos.sign > 0 ? 'positif' : 'negatif';
     const posWord = state.cos.sign > 0 ? 'di sebelah kanan' : 'di sebelah kiri';
     return {
-      headline: `Mengapa cos(${angleDeg}°) bernilai ${signWord}?`,
+      headline: `Mengapa cos(${angleLabel}) bernilai ${signWord}?`,
       paragraphs: [
-        `Cosinus membaca posisi horizontal (koordinat x) dibandingkan dengan jari-jari lingkaran r = 1. Pada sudut ${angleDeg}°, titik P berada di ${state.locationLabel}, yaitu ${posWord} sumbu vertikal y, sehingga koordinat x bernilai ${signWord}.`,
+        `Cosinus membaca posisi horizontal (koordinat x) dibandingkan dengan jari-jari lingkaran r = 1. Pada sudut ${angleLabel}, titik P berada di ${state.locationLabel}, yaitu ${posWord} sumbu vertikal y, sehingga koordinat x bernilai ${signWord}.`,
         quadrant === 'I'
           ? `Panjang alas mendatar segitiga (Samping) adalah |x| = ${state.absX.plainText}, dan karena berada di kanan titik nol, koordinat x juga bernilai ${state.cos.plainText}.`
           : `${qInfo.reflectionDescription} Panjang sisi Samping tetap |x| = ${state.absX.plainText}, sementara koordinat x bertanda ${signWord} (${state.cos.plainText}).`,
       ],
-      keyTakeaway: `Aturan tanda kuadran bukan sekadar hafalan: cos(${angleDeg}°) bernilai ${signWord} semata-mata karena titik P terletak ${posWord} sumbu y.`,
+      keyTakeaway: `Aturan tanda kuadran bukan sekadar hafalan: cos(${angleLabel}) bernilai ${signWord} semata-mata karena titik P terletak ${posWord} sumbu y.`,
     };
   }
 
@@ -689,7 +772,7 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
   const tanSignWord = state.tan.sign > 0 ? 'positif' : 'negatif';
   const sameSign = state.x * state.y > 0;
   return {
-    headline: `Mengapa tan(${angleDeg}°) bernilai ${tanSignWord}?`,
+    headline: `Mengapa tan(${angleLabel}) bernilai ${tanSignWord}?`,
     paragraphs: [
       `Tangen adalah perbandingan antara perpindahan vertikal (y) dan perpindahan horizontal (x), yaitu tan θ = y / x = sin θ / cos θ.`,
       sameSign
@@ -697,7 +780,7 @@ export function getConceptualSummary(state: TrigState, mode: TrigMode): {
         : `Di ${state.locationLabel}, koordinat x (${state.cos.plainText}) dan y (${state.sin.plainText}) memiliki tanda yang berlawanan. Pembagian dua bilangan berlawanan tanda selalu menghasilkan nilai negatif.`,
       quadrant === 'I'
         ? `Besar perbandingannya langsung mengikuti segitiga siku-siku dengan Depan = ${state.absY.plainText} dan Samping = ${state.absX.plainText}.`
-        : `Secara ukuran, perbandingan sisi Depan / Samping sama persis dengan segitiga acuan bersudut ${referenceAngleDeg}°, hanya tandanya menyesuaikan arah koordinat (x, y).`,
+        : `Secara ukuran, perbandingan sisi Depan / Samping sama persis dengan segitiga acuan bersudut ${refLabel}, hanya tandanya menyesuaikan arah koordinat (x, y).`,
     ],
     keyTakeaway: sameSign
       ? 'Tangen bernilai positif saat x dan y bertanda sama (Kuadran I dan III).'

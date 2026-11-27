@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { squareSymbolic, TrigState } from '../math/trigMath';
+import { AngleUnit, formatAnglePlain } from '../math/radianMath';
 import { MathFraction, SymbolicExpr } from './MathDisplay';
 
 interface IdentityInspectorProps {
   state: TrigState;
+  angleUnit: AngleUnit;
 }
 
-export function IdentityInspector({ state }: IdentityInspectorProps) {
+export function IdentityInspector({ state, angleUnit }: IdentityInspectorProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   const sinSq = squareSymbolic(state.sin);
   const cosSq = squareSymbolic(state.cos);
+  const angleLabel = formatAnglePlain(state.angleDeg, angleUnit, { compactBoth: true });
 
   return (
     <section
@@ -64,11 +67,11 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
             <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 p-3 space-y-2 font-math text-base text-slate-900 dark:text-slate-100">
               <div>
                 <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                  sin²({state.angleDeg}°)
+                  sin²({angleLabel})
                 </span>{' '}
                 +{' '}
                 <span className="text-orange-700 dark:text-orange-400 font-semibold">
-                  cos²({state.angleDeg}°)
+                  cos²({angleLabel})
                 </span>{' '}
                 = 1
               </div>
@@ -128,12 +131,12 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-violet-700 dark:text-violet-400 font-semibold">
-                      tan({state.angleDeg}°)
+                      tan({angleLabel})
                     </span>
                     <span>=</span>
                     <MathFraction
-                      numerator={<span className="text-emerald-700 dark:text-emerald-400">sin({state.angleDeg}°)</span>}
-                      denominator={<span className="text-orange-700 dark:text-orange-400">cos({state.angleDeg}°)</span>}
+                      numerator={<span className="text-emerald-700 dark:text-emerald-400">sin({angleLabel})</span>}
+                      denominator={<span className="text-orange-700 dark:text-orange-400">cos({angleLabel})</span>}
                       size="sm"
                     />
                     <span>=</span>
@@ -144,18 +147,18 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
                     />
                   </div>
                   <p className="font-sans text-xs text-rose-600 dark:text-rose-400">
-                    Tidak terdefinisi karena penyebut cos({state.angleDeg}°) = 0.
+                    Tidak terdefinisi karena penyebut cos({angleLabel}) = 0.
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
                   <span className="text-violet-700 dark:text-violet-400 font-semibold">
-                    tan({state.angleDeg}°)
+                    tan({angleLabel})
                   </span>
                   <span>=</span>
                   <MathFraction
-                    numerator={<span className="text-emerald-700 dark:text-emerald-400">sin({state.angleDeg}°)</span>}
-                    denominator={<span className="text-orange-700 dark:text-orange-400">cos({state.angleDeg}°)</span>}
+                    numerator={<span className="text-emerald-700 dark:text-emerald-400">sin({angleLabel})</span>}
+                    denominator={<span className="text-orange-700 dark:text-orange-400">cos({angleLabel})</span>}
                     size="sm"
                   />
                   <span>=</span>

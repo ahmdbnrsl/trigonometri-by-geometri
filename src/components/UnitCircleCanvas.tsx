@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TrigMode, TrigState } from '../math/trigMath';
+import { AngleUnit, formatAnglePlain } from '../math/radianMath';
 import { VisualizationSettingsState } from '../types';
-import { MathCoordPair, SvgSymbolicBadge } from './MathDisplay';
+import { MathCoordPair, MathFraction, RadianExpr, SvgRadianBadge, SvgSymbolicBadge } from './MathDisplay';
 
 interface UnitCircleCanvasProps {
   state: TrigState;
   mode: TrigMode;
+  angleUnit: AngleUnit;
   settings: VisualizationSettingsState;
   isDark: boolean;
   onAngleChange: (newDeg: number) => void;
@@ -33,23 +35,23 @@ function describeAngleArc(
   endDeg: number,
   counterClockwise = true
 ): string {
-  const sweep = counterClockwise
-    ? ((endDeg - startDeg) % 360 + 360) % 360
-    : ((startDeg - endDeg) % 360 + 360) % 360;
-
-  if (sweep === 0) return '';
-
-  const startRad = (startDeg * Math.PI) / 180;
-  const endRad = (endDeg * Math.PI) / 180;
-
-  // Full 360° circle arc needs two 180° arcs
-  if (Math.abs(endDeg - startDeg) >= 360) {
+  // Full 360° (2π) circle arc needs two 180° arcs — checked before modulo so 360° ≠ 0°
+  if (Math.abs(endDeg - startDeg) >= 360 - 1e-6) {
     const x1 = CENTER + radius;
     const y1 = CENTER;
     const x2 = CENTER - radius;
     const y2 = CENTER;
     return `M ${x1} ${y1} A ${radius} ${radius} 0 1 0 ${x2} ${y2} A ${radius} ${radius} 0 1 0 ${x1} ${y1}`;
   }
+
+  const sweep = counterClockwise
+    ? ((endDeg - startDeg) % 360 + 360) % 360
+    : ((startDeg - endDeg) % 360 + 360) % 360;
+
+  if (sweep < 1e-6) return '';
+
+  const startRad = (startDeg * Math.PI) / 180;
+  const endRad = (endDeg * Math.PI) / 180;
 
   const x1 = CENTER + radius * Math.cos(startRad);
   const y1 = CENTER - radius * Math.sin(startRad);
@@ -70,6 +72,7 @@ function formatTickLabel(val: number): string {
 export function UnitCircleCanvas({
   state,
   mode,
+  angleUnit,
   settings,
   isDark,
   onAngleChange,
@@ -107,6 +110,7 @@ export function UnitCircleCanvas({
         hyp: '#60A5FA', // blue
         theta: '#A78BFA', // purple
         alpha: '#FBBF24', // amber
+        arc: '#2DD4BF', // teal (distinct arc length color)
         refFill: 'rgba(251, 191, 36, 0.08)',
         refStroke: 'rgba(251, 191, 36, 0.55)',
         guideLine: 'rgba(148, 163, 184, 0.45)',
@@ -129,6 +133,7 @@ export function UnitCircleCanvas({
         hyp: '#2563EB', // blue
         theta: '#7C3AED', // purple
         alpha: '#D97706', // amber
+        arc: '#0D9488', // teal (distinct arc length color)
         refFill: 'rgba(217, 119, 6, 0.07)',
         refStroke: 'rgba(217, 119, 6, 0.55)',
         guideLine: 'rgba(100, 116, 139, 0.48)',
@@ -298,7 +303,37 @@ export function UnitCircleCanvas({
   const pLabelX = Math.max(32, Math.min(VIEW_SIZE - 32, pLabelRawX));
   const pLabelY = Math.max(22, Math.min(VIEW_SIZE - 22, pLabelRawY));
 
+  // Highlighted arc length s along the unit circle (r = 1 -> s = θ rad)
+  const arcLengthPath =
+    settings.showArcLength && state.angleDeg > 0
+      ? describeAngleArc(UNIT_R, 0, state.angleDeg, true)
+      : '';
+  // Choose a clean non-overlapping angle for the s badge outside the circle
+  const arcMidDeg =
+    state.angleDeg === 0
+      ? 18
+      : state.angleDeg === 360
+        ? 45
+        : state.angleDeg / 2;
+  // Slightly dodge axis arrows at 90°, 180°, 270°
+  const safeArcMidDeg =
+    Math.abs(arcMidDeg - 90) < 12
+      ? 68
+      : Math.abs(arcMidDeg - 180) < 12
+        ? 156
+        : arcMidDeg;
+  const arcBadgeR = UNIT_R + 30;
+  const arcBadgeX = Math.max(
+    46,
+    Math.min(VIEW_SIZE - 46, CENTER + arcBadgeR * Math.cos((safeArcMidDeg * Math.PI) / 180))
+  );
+  const arcBadgeY = Math.max(
+    28,
+    Math.min(VIEW_SIZE - 28, CENTER - arcBadgeR * Math.sin((safeArcMidDeg * Math.PI) / 180))
+  );
+
   const axisExtent = UNIT_R + 38;
+  const angleAriaText = formatAnglePlain(state.angleDeg, angleUnit, { includeRadUnit: true });
 
   return (
     <div
@@ -337,7 +372,7 @@ export function UnitCircleCanvas({
           className="w-full h-auto aspect-square block select-none cursor-grab active:cursor-grabbing"
           style={{ touchAction: 'none' }}
           role="img"
-          aria-label={`Lingkaran satuan pada sudut ${state.angleDeg} derajat, titik P(${state.cos.plainText}, ${state.sin.plainText})`}
+          aria-label={`Lingkaran satuan pada sudut ${angleAriaText}, titik P(${state.cos.plainText}, ${state.sin.plainText})`}
           data-testid="unit-circle-svg"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -585,6 +620,42 @@ export function UnitCircleCanvas({
             stroke={colors.circle}
             strokeWidth={1.75}
           />
+
+          {/* Optional Highlighted Arc Length s (Teal — distinct from triangle sides) */}
+          {settings.showArcLength && (
+            <g data-testid="unit-circle-arc-length">
+              {arcLengthPath && (
+                <path
+                  d={arcLengthPath}
+                  fill="none"
+                  stroke={colors.arc}
+                  strokeWidth={4.5}
+                  strokeLinecap="round"
+                  opacity={0.92}
+                />
+              )}
+              {/* Starting point marker at (1, 0) on positive x-axis */}
+              <circle
+                cx={CENTER + UNIT_R}
+                cy={CENTER}
+                r={4.2}
+                fill={colors.arc}
+                stroke={colors.pointRing}
+                strokeWidth={1.5}
+              />
+              {/* Arc length label s */}
+              <SvgRadianBadge
+                value={state.angleRadSymbolic}
+                cx={arcBadgeX}
+                cy={arcBadgeY}
+                fill={colors.arc}
+                prefix="s = "
+                fontSize={11.5}
+                bgFill={colors.badgeBg}
+                bgStroke={colors.arc}
+              />
+            </g>
+          )}
 
           {/* Reference Triangle in Quadrant I + Reflection Guide Lines */}
           {showRefTri && (
@@ -988,6 +1059,63 @@ export function UnitCircleCanvas({
           </g>
         </svg>
       </div>
+
+      {/* Optional Arc Length Formula Readout when "Tampilkan Panjang Busur" is enabled (fixed internal height across angles) */}
+      {settings.showArcLength && (
+        <div
+          data-testid="unit-circle-arc-info"
+          className="px-3.5 py-2.5 border-t border-teal-200/70 dark:border-teal-800/60 bg-teal-50/50 dark:bg-teal-950/25 space-y-1.5 text-xs"
+        >
+          <div className="min-h-[38px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-math text-sm text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-teal-700 dark:text-teal-300">
+                <span className="italic">s</span> = <span className="italic text-blue-600 dark:text-blue-400">r</span>
+                <span className="italic text-violet-600 dark:text-violet-400">θ</span>
+              </span>
+              <span className="text-slate-400">=</span>
+              <span>
+                1 · <RadianExpr value={state.angleRadSymbolic} size="xs" className="text-violet-700 dark:text-violet-300" />
+              </span>
+              <span className="text-slate-400">=</span>
+              <RadianExpr
+                value={state.angleRadSymbolic}
+                size="xs"
+                className="font-semibold text-teal-700 dark:text-teal-300"
+              />
+              {state.angleRadSymbolic.isExactPiMultiple && state.angleDeg > 0 && (
+                <span className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
+                  (≈ {state.arcLength.toFixed(4)})
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 font-math text-xs text-slate-600 dark:text-slate-300 shrink-0">
+              <span className="italic text-violet-600 dark:text-violet-400">θ</span>
+              <span>=</span>
+              <MathFraction
+                numerator={<span className="italic text-teal-700 dark:text-teal-300">s</span>}
+                denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
+                size="xs"
+              />
+              <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                (θ dalam radian)
+              </span>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+            Pada lingkaran satuan (<span className="font-math italic">r</span> = 1), panjang busur{' '}
+            <span className="font-math italic font-semibold text-teal-700 dark:text-teal-300">s</span> sama persis
+            dengan besar sudut <span className="font-math italic">θ</span> dalam radian (
+            <span className="font-math italic">s = θ</span>).
+            {state.angleDeg === 360
+              ? ' Pada 2π (360°), busur telah menempuh satu keliling penuh 2π ≈ 6.2832.'
+              : state.angleDeg === 0
+                ? ' Pada 0 rad (0°), belum ada busur yang ditempuh (s = 0).'
+                : ''}
+          </p>
+        </div>
+      )}
 
       {/* Permanently rendered fixed-height geometric status strip — prevents vertical jumping at 0°, 90°, 180°, 270°, 360° */}
       <div

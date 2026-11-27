@@ -1,20 +1,25 @@
 import React from 'react';
 import { getConceptualSummary, TrigMode, TrigState } from '../math/trigMath';
+import { AngleUnit, formatAnglePlain } from '../math/radianMath';
 import { MathCoordPair } from './MathDisplay';
 
 interface ConceptualExplanationProps {
   state: TrigState;
   mode: TrigMode;
+  angleUnit: AngleUnit;
   showExactValues: boolean;
 }
 
 export function ConceptualExplanation({
   state,
   mode,
+  angleUnit,
   showExactValues,
 }: ConceptualExplanationProps) {
-  const summary = getConceptualSummary(state, mode);
+  const summary = getConceptualSummary(state, mode, angleUnit);
   const showReflectionBlock = !state.isAxisAngle && state.quadrant !== 'I';
+  const mainAngleText = formatAnglePlain(state.angleDeg, angleUnit, { compactBoth: true });
+  const refAngleText = formatAnglePlain(state.referenceAngleDeg, angleUnit, { compactBoth: true });
 
   const sinSignPrefix = state.sin.sign < 0 ? '−' : '';
   const cosSignPrefix = state.cos.sign < 0 ? '−' : '';
@@ -55,7 +60,7 @@ export function ConceptualExplanation({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
             <div className="min-h-[46px] flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
               <span className="text-xs text-amber-700 dark:text-amber-400 font-medium whitespace-nowrap">
-                Acuan ({state.referenceAngleDeg}°)
+                Acuan ({refAngleText})
               </span>
               <MathCoordPair
                 label="P₁"
@@ -68,7 +73,7 @@ export function ConceptualExplanation({
 
             <div className="min-h-[46px] flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
               <span className="text-xs text-violet-700 dark:text-violet-400 font-medium whitespace-nowrap">
-                Utama ({state.angleDeg}°)
+                Utama ({mainAngleText})
               </span>
               <MathCoordPair
                 label="P₂"
@@ -83,23 +88,23 @@ export function ConceptualExplanation({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-math text-sm text-slate-800 dark:text-slate-200 pt-1">
             <span>
               <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                sin({state.angleDeg}°)
+                sin({mainAngleText})
               </span>{' '}
-              = {sinSignPrefix}sin({state.referenceAngleDeg}°)
+              = {sinSignPrefix}sin({refAngleText})
             </span>
             <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
             <span>
               <span className="text-orange-700 dark:text-orange-400 font-semibold">
-                cos({state.angleDeg}°)
+                cos({mainAngleText})
               </span>{' '}
-              = {cosSignPrefix}cos({state.referenceAngleDeg}°)
+              = {cosSignPrefix}cos({refAngleText})
             </span>
             <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
             <span>
               <span className="text-violet-700 dark:text-violet-400 font-semibold">
-                tan({state.angleDeg}°)
+                tan({mainAngleText})
               </span>{' '}
-              = {tanSignPrefix}tan({state.referenceAngleDeg}°)
+              = {tanSignPrefix}tan({refAngleText})
             </span>
           </div>
         </div>

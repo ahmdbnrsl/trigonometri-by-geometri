@@ -7,6 +7,7 @@ export interface VisualizationSettingsState {
   showDecimalApprox: boolean;
   showMainAngleArc: boolean;
   showReferenceAngleArc: boolean;
+  showArcLength: boolean;
 }
 
 export const DEFAULT_VIS_SETTINGS: VisualizationSettingsState = {
@@ -18,4 +19,5 @@ export const DEFAULT_VIS_SETTINGS: VisualizationSettingsState = {
   showDecimalApprox: true,
   showMainAngleArc: true,
   showReferenceAngleArc: true,
+  showArcLength: false,
 };

@@ -19,6 +19,7 @@ const SETTING_ITEMS: Array<{
   { key: 'showDecimalApprox', label: 'Tampilkan pendekatan desimal' },
   { key: 'showMainAngleArc', label: 'Tampilkan busur sudut utama' },
   { key: 'showReferenceAngleArc', label: 'Tampilkan busur sudut acuan' },
+  { key: 'showArcLength', label: 'Tampilkan Panjang Busur' },
 ];
 
 export function VisualizationSettings({ settings, onToggle }: VisualizationSettingsProps) {

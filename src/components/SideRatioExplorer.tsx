@@ -1,11 +1,13 @@
 import React from 'react';
 import { TrigMode, TrigState } from '../math/trigMath';
+import { AngleUnit, formatAnglePlain } from '../math/radianMath';
 import { VisualizationSettingsState } from '../types';
 import { MathFraction, SvgSymbolicBadge, SymbolicExpr } from './MathDisplay';
 
 interface SideRatioExplorerProps {
   state: TrigState;
   mode: TrigMode;
+  angleUnit: AngleUnit;
   settings: VisualizationSettingsState;
   isDark: boolean;
 }
@@ -13,9 +15,12 @@ interface SideRatioExplorerProps {
 export function SideRatioExplorer({
   state,
   mode,
+  angleUnit,
   settings,
   isDark,
 }: SideRatioExplorerProps) {
+  const refAngleLabel = formatAnglePlain(state.referenceAngleDeg, angleUnit, { compactBoth: true });
+  const mainAngleLabel = formatAnglePlain(state.angleDeg, angleUnit, { compactBoth: true });
   const sinHighlighted = mode === 'sin' || mode === 'tan';
   const cosHighlighted = mode === 'cos' || mode === 'tan';
   const hypHighlighted = mode === 'sin' || mode === 'cos';
@@ -108,7 +113,7 @@ export function SideRatioExplorer({
         {state.isAxisAngle ? (
           <div className="px-3 text-center space-y-1.5">
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-              Tidak terbentuk segitiga siku-siku pada {state.angleDeg}°
+              Tidak terbentuk segitiga siku-siku pada {mainAngleLabel}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
               Karena titik <span className="font-math italic">P</span> berada tepat di{' '}
@@ -153,12 +158,12 @@ export function SideRatioExplorer({
               fontFamily="var(--font-math)"
               fontStyle="italic"
               fontWeight={700}
-              fontSize={13}
+              fontSize={angleUnit === 'both' ? 11 : 13}
               fill={colors.alpha}
               textAnchor="end"
               dominantBaseline="central"
             >
-              α = {state.referenceAngleDeg}°
+              α = {refAngleLabel}
             </text>
 
             {/* Samping (Adjacent / Horizontal) — Orange */}

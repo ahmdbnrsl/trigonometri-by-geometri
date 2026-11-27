@@ -1,11 +1,13 @@
 import React from 'react';
 import { SignStatus, SymbolicValue, TrigMode, TrigState } from '../math/trigMath';
+import { AngleUnit, formatAnglePlain } from '../math/radianMath';
 import { VisualizationSettingsState } from '../types';
 import { SymbolicExpr } from './MathDisplay';
 
 interface ResultCardsProps {
   state: TrigState;
   mode: TrigMode;
+  angleUnit: AngleUnit;
   settings: VisualizationSettingsState;
   onModeChange: (mode: TrigMode) => void;
 }
@@ -22,7 +24,23 @@ interface CardSpec {
   formulaHint: string;
 }
 
-export function ResultCards({ state, mode, settings, onModeChange }: ResultCardsProps) {
+export function ResultCards({
+  state,
+  mode,
+  angleUnit,
+  settings,
+  onModeChange,
+}: ResultCardsProps) {
+  const angleArgText =
+    angleUnit === 'deg'
+      ? `${state.angleDegFormatted}°`
+      : angleUnit === 'rad'
+        ? state.angleRadSymbolic.isExactOneRad
+          ? '1 rad'
+          : state.angleRadSymbolic.isExactPiMultiple
+            ? state.angleRadSymbolic.plainText
+            : state.angleRadSymbolic.decimalText
+        : formatAnglePlain(state.angleDeg, 'both', { compactBoth: false });
   const cards: CardSpec[] = [
     {
       id: 'sin',
@@ -87,11 +105,11 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
           >
             {/* Card header: fixed single-line height */}
             <div className="h-5 flex items-center justify-between gap-2">
-              <span className={`text-xs font-semibold whitespace-nowrap ${card.accentText}`}>
+              <span className={`text-xs font-semibold whitespace-nowrap shrink-0 ${card.accentText}`}>
                 {card.title}
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-tabular whitespace-nowrap">
-                {card.funcSymbol}({state.angleDeg}°)
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-tabular truncate">
+                {card.funcSymbol}({angleArgText})
               </span>
             </div>
 

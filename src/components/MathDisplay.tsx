@@ -1,5 +1,6 @@
 import React from 'react';
 import { SymbolicValue } from '../math/trigMath';
+import { AngleUnit, formatDegreeNumber, RadianSymbolic } from '../math/radianMath';
 
 export interface MathSqrtProps {
   radicand: number | string;
@@ -334,6 +335,290 @@ export function SvgSymbolicBadge({
           fill={fill}
           fontSize={fontSize}
           fontFamily={showExact && value.isExact ? 'var(--font-math)' : 'var(--font-mono)'}
+          fontWeight={600}
+        >
+          {displayText}
+        </text>
+      )}
+    </g>
+  );
+}
+
+export interface PiFractionProps {
+  num: number;
+  den: number;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}
+
+/** Renders an exact rational multiple of π such as 0, π, 2π, π/3, 2π/3, or 120π/180 */
+export function PiFraction({ num, den, size = 'sm', className = '' }: PiFractionProps) {
+  const s = SIZE_STYLES[size];
+  if (num === 0) {
+    return <span className={`font-math ${s.text} ${className}`}>0</span>;
+  }
+  const numText = num === 1 ? 'π' : `${num}π`;
+  if (den === 1) {
+    return <span className={`font-math ${s.text} ${className}`}>{numText}</span>;
+  }
+  return (
+    <MathFraction
+      numerator={<span>{numText}</span>}
+      denominator={<span>{den}</span>}
+      size={size}
+      className={className}
+    />
+  );
+}
+
+export interface RadianExprProps {
+  value: RadianSymbolic;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  showRadUnit?: boolean;
+  showApproxPrefix?: boolean;
+  /** Render inline fraction like 2π/3 instead of vertically stacked (useful inside compact single-line headers) */
+  inline?: boolean;
+  className?: string;
+}
+
+/** Renders a RadianSymbolic value (exact π fraction, exact 1 rad, 0, or decimal approximation) */
+export function RadianExpr({
+  value,
+  size = 'sm',
+  showRadUnit = false,
+  showApproxPrefix = true,
+  inline = false,
+  className = '',
+}: RadianExprProps) {
+  const s = SIZE_STYLES[size];
+  const unitSuffix =
+    value.isExactOneRad
+      ? ' rad'
+      : showRadUnit && value.plainText !== '0'
+        ? ' rad'
+        : '';
+
+  if (value.isExactOneRad) {
+    return (
+      <span
+        className={`inline-flex items-baseline font-math ${s.text} ${className}`}
+        aria-label="1 radian"
+      >
+        <span>1</span>
+        <span className="text-[0.78em] font-sans ml-0.5 opacity-85">rad</span>
+      </span>
+    );
+  }
+
+  if (value.isExactPiMultiple) {
+    if (inline) {
+      return (
+        <span
+          className={`inline-flex items-baseline font-math ${s.text} ${className}`}
+          aria-label={`${value.plainText}${unitSuffix}`}
+        >
+          <span>{value.plainText}</span>
+          {unitSuffix && <span className="text-[0.78em] font-sans ml-0.5 opacity-85">rad</span>}
+        </span>
+      );
+    }
+    return (
+      <span
+        className={`inline-flex items-center ${className}`}
+        aria-label={`${value.plainText}${unitSuffix}`}
+      >
+        <PiFraction num={value.piNum} den={value.piDen} size={size} />
+        {unitSuffix && (
+          <span className={`font-sans text-[0.72em] ml-1 opacity-85 ${s.text}`}>rad</span>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`inline-flex items-baseline font-mono-tabular ${s.text} ${className}`}
+      aria-label={`${showApproxPrefix ? 'kira-kira ' : ''}${value.decimalText} radian`}
+    >
+      {showApproxPrefix && <span className="font-math mr-0.5">≈</span>}
+      <span>{value.decimalText}</span>
+      {(showRadUnit || !inline) && (
+        <span className="font-sans text-[0.75em] ml-0.5 opacity-80">rad</span>
+      )}
+    </span>
+  );
+}
+
+export interface AngleValueProps {
+  angleDeg: number;
+  radSymbolic: RadianSymbolic;
+  unit: AngleUnit;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  showRadUnit?: boolean;
+  inline?: boolean;
+  separator?: string;
+  className?: string;
+  radClassName?: string;
+}
+
+/** Renders an angle in degrees, radians, or both synchronized with AngleUnit */
+export function AngleValue({
+  angleDeg,
+  radSymbolic,
+  unit,
+  size = 'sm',
+  showRadUnit = false,
+  inline = false,
+  separator = '=',
+  className = '',
+  radClassName = '',
+}: AngleValueProps) {
+  const s = SIZE_STYLES[size];
+  const degStr = `${formatDegreeNumber(angleDeg)}°`;
+
+  if (unit === 'deg') {
+    return <span className={`font-mono-tabular ${s.text} ${className}`}>{degStr}</span>;
+  }
+
+  if (unit === 'rad') {
+    return (
+      <RadianExpr
+        value={radSymbolic}
+        size={size}
+        showRadUnit={showRadUnit}
+        inline={inline}
+        className={`${className} ${radClassName}`}
+      />
+    );
+  }
+
+  return (
+    <span className={`inline-flex items-center gap-1 ${className}`}>
+      <span className={`font-mono-tabular ${s.text}`}>{degStr}</span>
+      <span className="font-math text-slate-400 dark:text-slate-500 text-[0.85em]">{separator}</span>
+      <RadianExpr
+        value={radSymbolic}
+        size={size}
+        showRadUnit={showRadUnit}
+        inline={inline}
+        className={radClassName}
+      />
+    </span>
+  );
+}
+
+export interface SvgRadianBadgeProps {
+  value: RadianSymbolic;
+  cx: number;
+  cy: number;
+  fill: string;
+  fontSize?: number;
+  prefix?: string;
+  bgFill?: string;
+  bgStroke?: string;
+}
+
+/** Pure SVG renderer for a RadianSymbolic value (e.g. s = 2π/3 or s = 1) inside coordinate planes */
+export function SvgRadianBadge({
+  value,
+  cx,
+  cy,
+  fill,
+  fontSize = 11.5,
+  prefix = 's = ',
+  bgFill,
+  bgStroke,
+}: SvgRadianBadgeProps) {
+  const isFrac = value.isExactPiMultiple && value.piDen > 1;
+  const displayText = value.isExactOneRad
+    ? '1'
+    : value.isExactPiMultiple
+      ? value.plainText
+      : `≈ ${value.decimalText}`;
+
+  const numText = value.piNum === 1 ? 'π' : `${value.piNum}π`;
+  const prefixW = prefix ? prefix.length * (fontSize * 0.48) + 2 : 0;
+  const fracW = isFrac ? Math.max(numText.length * fontSize * 0.56, String(value.piDen).length * fontSize * 0.56) + 4 : 0;
+  const valW = isFrac ? fracW : displayText.length * (fontSize * 0.55) + 2;
+  const contentW = prefixW + valW;
+
+  const boxW = Math.max(contentW + 12, 34);
+  const boxH = isFrac ? fontSize * 2.3 + 6 : fontSize * 1.45 + 6;
+  const startX = cx - contentW / 2;
+
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {bgFill && (
+        <rect
+          x={cx - boxW / 2}
+          y={cy - boxH / 2}
+          width={boxW}
+          height={boxH}
+          rx={5}
+          fill={bgFill}
+          stroke={bgStroke ?? 'none'}
+          strokeWidth={bgStroke ? 1 : 0}
+        />
+      )}
+      {prefix && (
+        <text
+          x={startX}
+          y={cy}
+          dominantBaseline="central"
+          textAnchor="start"
+          fill={fill}
+          fontSize={fontSize}
+          fontFamily="var(--font-math)"
+          fontWeight={600}
+        >
+          {prefix}
+        </text>
+      )}
+      {isFrac ? (
+        <g>
+          <text
+            x={startX + prefixW + fracW / 2}
+            y={cy - fontSize * 0.52}
+            dominantBaseline="central"
+            textAnchor="middle"
+            fill={fill}
+            fontSize={fontSize * 0.88}
+            fontFamily="var(--font-math)"
+            fontWeight={600}
+          >
+            {numText}
+          </text>
+          <line
+            x1={startX + prefixW + 1}
+            y1={cy}
+            x2={startX + prefixW + fracW - 1}
+            y2={cy}
+            stroke={fill}
+            strokeWidth={1.15}
+            strokeLinecap="round"
+          />
+          <text
+            x={startX + prefixW + fracW / 2}
+            y={cy + fontSize * 0.58}
+            dominantBaseline="central"
+            textAnchor="middle"
+            fill={fill}
+            fontSize={fontSize * 0.88}
+            fontFamily="var(--font-math)"
+            fontWeight={600}
+          >
+            {value.piDen}
+          </text>
+        </g>
+      ) : (
+        <text
+          x={startX + prefixW + valW / 2}
+          y={cy}
+          dominantBaseline="central"
+          textAnchor="middle"
+          fill={fill}
+          fontSize={fontSize}
+          fontFamily={value.isExact ? 'var(--font-math)' : 'var(--font-mono)'}
           fontWeight={600}
         >
           {displayText}
