@@ -93,7 +93,7 @@ export function SideRatioExplorer({
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">
           Perbandingan Sisi Segitiga Siku-Siku
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 min-h-[36px] sm:min-h-[40px]">
           {mode === 'sin' &&
             'Sinus membandingkan sisi tegak (Depan) terhadap sisi miring (jari-jari r).'}
           {mode === 'cos' &&
@@ -103,10 +103,10 @@ export function SideRatioExplorer({
         </p>
       </div>
 
-      {/* Dynamic Secondary Proportional Right Triangle */}
-      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 p-3">
+      {/* Dynamic Secondary Proportional Right Triangle — locked responsive container height across quadrant & axis angles */}
+      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 p-3 flex items-center justify-center min-h-[212px] sm:min-h-[240px]">
         {state.isAxisAngle ? (
-          <div className="py-6 px-3 text-center space-y-1.5">
+          <div className="px-3 text-center space-y-1.5">
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
               Tidak terbentuk segitiga siku-siku pada {state.angleDeg}°
             </p>
@@ -122,7 +122,7 @@ export function SideRatioExplorer({
         ) : (
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
-            className="w-full max-w-[360px] h-auto mx-auto block"
+            className="w-full max-w-[360px] h-auto max-h-[216px] mx-auto block"
             role="img"
             aria-label={`Segitiga siku-siku acuan dengan sudut ${state.referenceAngleDeg} derajat, Depan ${state.absY.plainText}, Samping ${state.absX.plainText}, Miring 1`}
           >
@@ -232,40 +232,46 @@ export function SideRatioExplorer({
         )}
       </div>
 
-      {/* Color-Coded Trigonometric Ratio Formulas */}
+      {/* Color-Coded Trigonometric Ratio Formulas — reserved row heights eliminate vertical jitter */}
       <div className="space-y-3">
         {mode === 'sin' && (
-          <div className="space-y-2.5 text-sm">
-            {!state.isAxisAngle && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
-                <span className="font-math font-semibold">
-                  sin <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+          <div className="space-y-2 text-sm">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+              {!state.isAxisAngle ? (
+                <>
+                  <span className="font-math font-semibold">
+                    sin <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+                  </span>
+                  <MathFraction
+                    numerator={<span className="font-sans text-xs font-semibold text-emerald-600 dark:text-emerald-400">Depan</span>}
+                    denominator={<span className="font-sans text-xs font-semibold text-blue-600 dark:text-blue-400">Miring</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">=</span>
+                  <MathFraction
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">|y|</span>}
+                    denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">=</span>
+                  <MathFraction
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.absY)}</span>}
+                    denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">{state.refSin.isExact ? '=' : '≈'}</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {renderVal(state.refSin)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Berada pada sumbu koordinat — nilai dibaca langsung dari definisi lingkaran satuan di bawah.
                 </span>
-                <MathFraction
-                  numerator={<span className="font-sans text-xs font-semibold text-emerald-600 dark:text-emerald-400">Depan</span>}
-                  denominator={<span className="font-sans text-xs font-semibold text-blue-600 dark:text-blue-400">Miring</span>}
-                  size="sm"
-                />
-                <span className="font-math">=</span>
-                <MathFraction
-                  numerator={<span className="text-emerald-600 dark:text-emerald-400">|y|</span>}
-                  denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
-                  size="sm"
-                />
-                <span className="font-math">=</span>
-                <MathFraction
-                  numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.absY)}</span>}
-                  denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
-                  size="sm"
-                />
-                <span className="font-math">{state.refSin.isExact ? '=' : '≈'}</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  {renderVal(state.refSin)}
-                </span>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 sin <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -286,44 +292,50 @@ export function SideRatioExplorer({
               </span>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Sinus menyatakan posisi vertikal (<span className="font-math italic text-emerald-600 dark:text-emerald-400 font-semibold">y</span>) terhadap jari-jari (<span className="font-math italic text-blue-600 dark:text-blue-400 font-semibold">r</span>). Titik di atas sumbu horizontal menghasilkan sinus positif, sedangkan titik di bawah menghasilkan sinus negatif.
             </p>
           </div>
         )}
 
         {mode === 'cos' && (
-          <div className="space-y-2.5 text-sm">
-            {!state.isAxisAngle && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
-                <span className="font-math font-semibold">
-                  cos <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+          <div className="space-y-2 text-sm">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+              {!state.isAxisAngle ? (
+                <>
+                  <span className="font-math font-semibold">
+                    cos <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+                  </span>
+                  <MathFraction
+                    numerator={<span className="font-sans text-xs font-semibold text-orange-600 dark:text-orange-400">Samping</span>}
+                    denominator={<span className="font-sans text-xs font-semibold text-blue-600 dark:text-blue-400">Miring</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">=</span>
+                  <MathFraction
+                    numerator={<span className="text-orange-600 dark:text-orange-400">|x|</span>}
+                    denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">=</span>
+                  <MathFraction
+                    numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.absX)}</span>}
+                    denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">{state.refCos.isExact ? '=' : '≈'}</span>
+                  <span className="font-semibold text-orange-700 dark:text-orange-400">
+                    {renderVal(state.refCos)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Berada pada sumbu koordinat — nilai dibaca langsung dari definisi lingkaran satuan di bawah.
                 </span>
-                <MathFraction
-                  numerator={<span className="font-sans text-xs font-semibold text-orange-600 dark:text-orange-400">Samping</span>}
-                  denominator={<span className="font-sans text-xs font-semibold text-blue-600 dark:text-blue-400">Miring</span>}
-                  size="sm"
-                />
-                <span className="font-math">=</span>
-                <MathFraction
-                  numerator={<span className="text-orange-600 dark:text-orange-400">|x|</span>}
-                  denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
-                  size="sm"
-                />
-                <span className="font-math">=</span>
-                <MathFraction
-                  numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.absX)}</span>}
-                  denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
-                  size="sm"
-                />
-                <span className="font-math">{state.refCos.isExact ? '=' : '≈'}</span>
-                <span className="font-semibold text-orange-700 dark:text-orange-400">
-                  {renderVal(state.refCos)}
-                </span>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 cos <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -344,38 +356,44 @@ export function SideRatioExplorer({
               </span>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Cosinus menyatakan posisi horizontal (<span className="font-math italic text-orange-600 dark:text-orange-400 font-semibold">x</span>) terhadap jari-jari (<span className="font-math italic text-blue-600 dark:text-blue-400 font-semibold">r</span>). Titik di sebelah kanan sumbu vertikal menghasilkan cosinus positif, sedangkan titik di sebelah kiri menghasilkan cosinus negatif.
             </p>
           </div>
         )}
 
         {mode === 'tan' && (
-          <div className="space-y-2.5 text-sm">
-            {!state.isAxisAngle && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
-                <span className="font-math font-semibold">
-                  tan <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+          <div className="space-y-2 text-sm">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+              {!state.isAxisAngle ? (
+                <>
+                  <span className="font-math font-semibold">
+                    tan <span className="italic text-amber-600 dark:text-amber-400">α</span> =
+                  </span>
+                  <MathFraction
+                    numerator={<span className="font-sans text-xs font-semibold text-emerald-600 dark:text-emerald-400">Depan</span>}
+                    denominator={<span className="font-sans text-xs font-semibold text-orange-600 dark:text-orange-400">Samping</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">=</span>
+                  <MathFraction
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">|y|</span>}
+                    denominator={<span className="text-orange-600 dark:text-orange-400">|x|</span>}
+                    size="sm"
+                  />
+                  <span className="font-math">{state.refTan.isExact ? '=' : '≈'}</span>
+                  <span className="font-semibold text-violet-700 dark:text-violet-400">
+                    {renderVal(state.refTan)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Berada pada sumbu koordinat — nilai dibaca langsung dari rasio y / x di bawah.
                 </span>
-                <MathFraction
-                  numerator={<span className="font-sans text-xs font-semibold text-emerald-600 dark:text-emerald-400">Depan</span>}
-                  denominator={<span className="font-sans text-xs font-semibold text-orange-600 dark:text-orange-400">Samping</span>}
-                  size="sm"
-                />
-                <span className="font-math">=</span>
-                <MathFraction
-                  numerator={<span className="text-emerald-600 dark:text-emerald-400">|y|</span>}
-                  denominator={<span className="text-orange-600 dark:text-orange-400">|x|</span>}
-                  size="sm"
-                />
-                <span className="font-math">{state.refTan.isExact ? '=' : '≈'}</span>
-                <span className="font-semibold text-violet-700 dark:text-violet-400">
-                  {renderVal(state.refTan)}
-                </span>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 tan <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -402,51 +420,63 @@ export function SideRatioExplorer({
               )}
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Tangen adalah rasio perpindahan vertikal (<span className="font-math italic text-emerald-600 dark:text-emerald-400 font-semibold">y</span>) terhadap horizontal (<span className="font-math italic text-orange-600 dark:text-orange-400 font-semibold">x</span>). Nilainya positif saat <span className="font-math italic">x</span> dan <span className="font-math italic">y</span> bertanda sama, negatif saat berlawanan tanda, dan tidak terdefinisi saat <span className="font-math italic">x</span> = 0.
             </p>
           </div>
         )}
       </div>
 
-      {/* Explicit contrast: Geometric Side Lengths (>= 0) vs Signed Cartesian Coordinates */}
+      {/* Explicit contrast: Geometric Side Lengths (>= 0) vs Signed Cartesian Coordinates — fixed 42px rows */}
       <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <p className="font-semibold text-slate-800 dark:text-slate-200">
             Panjang Sisi Geometris (Selalu ≥ 0)
           </p>
-          <ul className="space-y-1 text-slate-600 dark:text-slate-400">
-            <li className="flex items-center justify-between gap-2">
+          <ul className="divide-y divide-slate-100/80 dark:divide-slate-800/60 text-slate-600 dark:text-slate-400">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-emerald-700 dark:text-emerald-400 font-medium">Depan = |y|</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{renderVal(state.absY)}</span>
+              <span className="min-w-[64px] h-full flex items-center justify-end font-semibold text-slate-900 dark:text-slate-100">
+                {renderVal(state.absY)}
+              </span>
             </li>
-            <li className="flex items-center justify-between gap-2">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-orange-700 dark:text-orange-400 font-medium">Samping = |x|</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{renderVal(state.absX)}</span>
+              <span className="min-w-[64px] h-full flex items-center justify-end font-semibold text-slate-900 dark:text-slate-100">
+                {renderVal(state.absX)}
+              </span>
             </li>
-            <li className="flex items-center justify-between gap-2">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-blue-700 dark:text-blue-400 font-medium">Miring = r</span>
-              <span className="font-math font-semibold text-slate-900 dark:text-slate-100">1</span>
+              <span className="min-w-[64px] h-full flex items-center justify-end font-math font-semibold text-slate-900 dark:text-slate-100">
+                1
+              </span>
             </li>
           </ul>
         </div>
 
-        <div className="space-y-1.5 sm:border-l sm:border-slate-200/80 dark:sm:border-slate-800 sm:pl-3">
+        <div className="space-y-1 sm:border-l sm:border-slate-200/80 dark:sm:border-slate-800 sm:pl-3">
           <p className="font-semibold text-slate-800 dark:text-slate-200">
             Koordinat Kartesius (Bertanda +/−)
           </p>
-          <ul className="space-y-1 text-slate-600 dark:text-slate-400">
-            <li className="flex items-center justify-between gap-2">
+          <ul className="divide-y divide-slate-100/80 dark:divide-slate-800/60 text-slate-600 dark:text-slate-400">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-orange-700 dark:text-orange-400 font-medium">Koordinat x</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{renderVal(state.cos)}</span>
+              <span className="min-w-[64px] h-full flex items-center justify-end font-semibold text-slate-900 dark:text-slate-100">
+                {renderVal(state.cos)}
+              </span>
             </li>
-            <li className="flex items-center justify-between gap-2">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-emerald-700 dark:text-emerald-400 font-medium">Koordinat y</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{renderVal(state.sin)}</span>
+              <span className="min-w-[64px] h-full flex items-center justify-end font-semibold text-slate-900 dark:text-slate-100">
+                {renderVal(state.sin)}
+              </span>
             </li>
-            <li className="flex items-center justify-between gap-2">
+            <li className="h-[42px] flex items-center justify-between gap-2">
               <span className="text-slate-500 dark:text-slate-400">Posisi</span>
-              <span className="font-medium text-slate-800 dark:text-slate-200">{state.locationLabel}</span>
+              <span className="font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                {state.locationLabel}
+              </span>
             </li>
           </ul>
         </div>

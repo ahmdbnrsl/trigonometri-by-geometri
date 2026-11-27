@@ -25,6 +25,7 @@ export function VisualizationSettings({ settings, onToggle }: VisualizationSetti
   return (
     <section
       aria-label="Pengaturan Visualisasi"
+      data-testid="vis-settings-section"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
     >
       <div className="flex items-center gap-2">

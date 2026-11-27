@@ -53,8 +53,8 @@ export function ConceptualExplanation({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-            <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
-              <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">
+            <div className="min-h-[46px] flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <span className="text-xs text-amber-700 dark:text-amber-400 font-medium whitespace-nowrap">
                 Acuan ({state.referenceAngleDeg}°)
               </span>
               <MathCoordPair
@@ -66,8 +66,8 @@ export function ConceptualExplanation({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
-              <span className="text-xs text-violet-700 dark:text-violet-400 font-medium">
+            <div className="min-h-[46px] flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <span className="text-xs text-violet-700 dark:text-violet-400 font-medium whitespace-nowrap">
                 Utama ({state.angleDeg}°)
               </span>
               <MathCoordPair

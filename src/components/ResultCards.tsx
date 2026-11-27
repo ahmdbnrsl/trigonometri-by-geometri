@@ -60,7 +60,11 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
   ];
 
   return (
-    <section aria-label="Hasil Nilai Trigonometri" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <section
+      aria-label="Hasil Nilai Trigonometri"
+      data-testid="result-cards-section"
+      className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch"
+    >
       {cards.map((card) => {
         const isActive = mode === card.id;
         const showSymbolicPrimary = settings.showExactValues && card.value.isExact;
@@ -75,15 +79,15 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
             onClick={() => onModeChange(card.id)}
             aria-pressed={isActive}
             data-testid={`result-card-${card.id}`}
-            className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            className={`w-full flex flex-col justify-between text-left rounded-xl border p-3.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
               isActive
                 ? `${card.activeBorder} ${card.activeBg}`
                 : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
             }`}
           >
-            {/* Card header: function name + active text indicator (zero pills!) */}
-            <div className="flex items-baseline justify-between gap-2">
-              <span className={`text-xs font-semibold ${card.accentText}`}>
+            {/* Card header: fixed single-line height */}
+            <div className="h-5 flex items-center justify-between gap-2">
+              <span className={`text-xs font-semibold whitespace-nowrap ${card.accentText}`}>
                 {card.title}
               </span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-tabular whitespace-nowrap">
@@ -91,10 +95,10 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
               </span>
             </div>
 
-            {/* Primary mathematical value */}
-            <div className="mt-2.5 min-h-[44px] flex items-center">
+            {/* Primary mathematical value: reserved 60px vertical/horizontal centered container */}
+            <div className="mt-2 h-[60px] flex items-center justify-center overflow-hidden">
               {card.value.isUndefined ? (
-                <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                <span className="text-sm sm:text-base font-semibold text-rose-600 dark:text-rose-400 text-center whitespace-nowrap">
                   Tidak Terdefinisi
                 </span>
               ) : showSymbolicPrimary ? (
@@ -104,15 +108,15 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
                   className="font-semibold text-slate-900 dark:text-white"
                 />
               ) : isDecimalOnly ? (
-                <span className="font-mono-tabular text-lg font-semibold text-slate-900 dark:text-white">
+                <span className="font-mono-tabular text-lg sm:text-xl font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                   {card.value.isDecimalExact ? '' : '≈ '}
                   {card.value.decimalText}
                 </span>
               ) : null}
             </div>
 
-            {/* Secondary decimal approximation & clean unboxed sign status */}
-            <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+            {/* Secondary decimal approximation & clean unboxed sign status: fixed single-line footer */}
+            <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 h-6 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
               <span className="font-mono-tabular text-slate-500 dark:text-slate-400 truncate">
                 {card.value.isUndefined
                   ? 'x = 0'
@@ -124,7 +128,7 @@ export function ResultCards({ state, mode, settings, onModeChange }: ResultCards
               </span>
 
               <span
-                className={`font-medium whitespace-nowrap ${
+                className={`font-medium whitespace-nowrap shrink-0 ${
                   card.signStatus === 'Positif'
                     ? 'text-emerald-700 dark:text-emerald-400'
                     : card.signStatus === 'Negatif'

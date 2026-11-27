@@ -305,20 +305,27 @@ export function UnitCircleCanvas({
       ref={containerRef}
       className="relative w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
     >
-      {/* Top concise coordinate readout bar directly integrated with the plane */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800/80 text-xs sm:text-sm">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-slate-500 dark:text-slate-400">Titik</span>
-          <MathCoordPair
-            label="P"
-            xVal={state.cos}
-            yVal={state.sin}
-            showExact={settings.showExactValues}
-            size="sm"
-          />
+      {/* Top concise coordinate readout bar — fixed height prevents shifts between integers, vertical fractions, and decimals */}
+      <div className="h-[52px] flex items-center justify-between gap-2 px-3.5 border-b border-slate-100 dark:border-slate-800/80 text-xs sm:text-sm">
+        <div className="flex items-center gap-1.5 min-w-0 h-full overflow-hidden">
+          <span className="text-slate-500 dark:text-slate-400 shrink-0">Titik</span>
+          <div className="h-full flex items-center">
+            <MathCoordPair
+              label="P"
+              xVal={state.cos}
+              yVal={state.sin}
+              showExact={settings.showExactValues}
+              size="sm"
+            />
+          </div>
         </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          Geser titik <span className="font-math italic font-semibold text-slate-700 dark:text-slate-200">P</span> pada lingkaran
+        <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+          <span className="hidden sm:inline">
+            Geser titik <span className="font-math italic font-semibold text-slate-700 dark:text-slate-200">P</span> pada lingkaran
+          </span>
+          <span className="sm:hidden">
+            Geser <span className="font-math italic font-semibold text-slate-700 dark:text-slate-200">P</span>
+          </span>
         </div>
       </div>
 
@@ -982,14 +989,28 @@ export function UnitCircleCanvas({
         </svg>
       </div>
 
-      {/* Degenerate axis educational note when on 0°, 90°, 180°, 270°, 360° */}
-      {state.isAxisAngle && (
-        <div className="px-3.5 py-2 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-300">
-          Titik <span className="font-math italic font-semibold">P</span> terletak tepat pada{' '}
-          <span className="font-semibold text-slate-900 dark:text-slate-100">{state.axisLabel}</span>,
-          sehingga segitiga siku-siku menyusut menjadi ruas jari-jari <span className="font-math italic">r</span> = 1.
-        </div>
-      )}
+      {/* Permanently rendered fixed-height geometric status strip — prevents vertical jumping at 0°, 90°, 180°, 270°, 360° */}
+      <div
+        className={`h-[48px] sm:h-[42px] px-3.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center text-xs transition-colors ${
+          state.isAxisAngle
+            ? 'bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-200'
+            : 'bg-slate-50/70 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300'
+        }`}
+      >
+        {state.isAxisAngle ? (
+          <p className="leading-snug line-clamp-2 sm:line-clamp-1">
+            Titik <span className="font-math italic font-semibold">P</span> tepat pada{' '}
+            <span className="font-semibold text-slate-900 dark:text-slate-100">{state.axisLabel}</span> — segitiga
+            menyusut menjadi jari-jari <span className="font-math italic">r</span> = 1.
+          </p>
+        ) : (
+          <p className="leading-snug line-clamp-2 sm:line-clamp-1">
+            Segitiga siku-siku <span className="font-math italic font-semibold">OPQ</span> di{' '}
+            <span className="font-semibold text-slate-900 dark:text-slate-100">{state.locationLabel}</span> · siku-siku
+            di <span className="font-math italic">Q</span> · jari-jari <span className="font-math italic">r</span> = 1.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

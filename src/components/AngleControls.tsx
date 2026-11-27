@@ -45,6 +45,7 @@ export function AngleControls({ angleDeg, onAngleChange }: AngleControlsProps) {
       {/* Section 5: Angle slider, numerical input, and increment/decrement buttons */}
       <section
         aria-label="Kontrol Sudut"
+        data-testid="angle-controls-section"
         className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -128,6 +129,7 @@ export function AngleControls({ angleDeg, onAngleChange }: AngleControlsProps) {
       {/* Section 6: Special Angle Preset Buttons */}
       <section
         aria-label="Sudut Istimewa"
+        data-testid="presets-section"
         className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5"
       >
         <div className="flex items-center justify-between">

@@ -125,66 +125,68 @@ export function MathematicalDerivation({ state, mode }: MathematicalDerivationPr
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Langkah 3 — Substitusi ke definisi lingkaran satuan
             </p>
-            {mode === 'sin' && (
-              <div className="flex flex-wrap items-center gap-2 font-math text-base text-slate-900 dark:text-white">
-                <span>sin({angleDeg}°) =</span>
-                <MathFraction
-                  numerator={<span className="italic text-emerald-600 dark:text-emerald-400">y</span>}
-                  denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                <MathFraction
-                  numerator={<span className="text-emerald-600 dark:text-emerald-400">{state.sin.plainText}</span>}
-                  denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                <SymbolicExpr value={state.sin} size="md" className={`font-semibold ${funcColor}`} />
-              </div>
-            )}
-            {mode === 'cos' && (
-              <div className="flex flex-wrap items-center gap-2 font-math text-base text-slate-900 dark:text-white">
-                <span>cos({angleDeg}°) =</span>
-                <MathFraction
-                  numerator={<span className="italic text-orange-600 dark:text-orange-400">x</span>}
-                  denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                <MathFraction
-                  numerator={<span className="text-orange-600 dark:text-orange-400">{state.cos.plainText}</span>}
-                  denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                <SymbolicExpr value={state.cos} size="md" className={`font-semibold ${funcColor}`} />
-              </div>
-            )}
-            {mode === 'tan' && (
-              <div className="flex flex-wrap items-center gap-2 font-math text-base text-slate-900 dark:text-white">
-                <span>tan({angleDeg}°) =</span>
-                <MathFraction
-                  numerator={<span className="italic text-emerald-600 dark:text-emerald-400">y</span>}
-                  denominator={<span className="italic text-orange-600 dark:text-orange-400">x</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                <MathFraction
-                  numerator={<span className="text-emerald-600 dark:text-emerald-400">{state.sin.plainText}</span>}
-                  denominator={<span className="text-orange-600 dark:text-orange-400">{state.cos.plainText}</span>}
-                  size="sm"
-                />
-                <span>=</span>
-                {state.tan.isUndefined ? (
-                  <span className="font-sans text-sm font-semibold text-rose-600 dark:text-rose-400">
-                    Tidak Terdefinisi
-                  </span>
-                ) : (
-                  <SymbolicExpr value={state.tan} size="md" className={`font-semibold ${funcColor}`} />
-                )}
-              </div>
-            )}
+            <div className="min-h-[52px] flex flex-wrap items-center gap-2 font-math text-base text-slate-900 dark:text-white">
+              {mode === 'sin' && (
+                <>
+                  <span>sin({angleDeg}°) =</span>
+                  <MathFraction
+                    numerator={<span className="italic text-emerald-600 dark:text-emerald-400">y</span>}
+                    denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  <MathFraction
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">{state.sin.plainText}</span>}
+                    denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  <SymbolicExpr value={state.sin} size="md" className={`font-semibold ${funcColor}`} />
+                </>
+              )}
+              {mode === 'cos' && (
+                <>
+                  <span>cos({angleDeg}°) =</span>
+                  <MathFraction
+                    numerator={<span className="italic text-orange-600 dark:text-orange-400">x</span>}
+                    denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  <MathFraction
+                    numerator={<span className="text-orange-600 dark:text-orange-400">{state.cos.plainText}</span>}
+                    denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  <SymbolicExpr value={state.cos} size="md" className={`font-semibold ${funcColor}`} />
+                </>
+              )}
+              {mode === 'tan' && (
+                <>
+                  <span>tan({angleDeg}°) =</span>
+                  <MathFraction
+                    numerator={<span className="italic text-emerald-600 dark:text-emerald-400">y</span>}
+                    denominator={<span className="italic text-orange-600 dark:text-orange-400">x</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  <MathFraction
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">{state.sin.plainText}</span>}
+                    denominator={<span className="text-orange-600 dark:text-orange-400">{state.cos.plainText}</span>}
+                    size="sm"
+                  />
+                  <span>=</span>
+                  {state.tan.isUndefined ? (
+                    <span className="font-sans text-sm font-semibold text-rose-600 dark:text-rose-400">
+                      Tidak Terdefinisi
+                    </span>
+                  ) : (
+                    <SymbolicExpr value={state.tan} size="md" className={`font-semibold ${funcColor}`} />
+                  )}
+                </>
+              )}
+            </div>
           </li>
 
           <li className="space-y-1 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
@@ -266,7 +268,7 @@ export function MathematicalDerivation({ state, mode }: MathematicalDerivationPr
 
           {mode === 'tan' ? (
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-math text-base text-slate-900 dark:text-slate-100">
+              <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 font-math text-base text-slate-900 dark:text-slate-100">
                 <span>tan({angleDeg}°) =</span>
                 <MathFraction
                   numerator={<span className="text-emerald-600 dark:text-emerald-400">sin({angleDeg}°)</span>}
@@ -294,13 +296,11 @@ export function MathematicalDerivation({ state, mode }: MathematicalDerivationPr
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-math text-base text-slate-900 dark:text-white pl-2">
+              <div className="min-h-[44px] flex flex-wrap items-center gap-x-2 gap-y-1 font-math text-base text-slate-900 dark:text-white pl-2">
                 {quadrant !== 'I' && (
-                  <>
-                    <span>
-                      = {isNegative ? '−' : ''}tan({referenceAngleDeg}°)
-                    </span>
-                  </>
+                  <span>
+                    = {isNegative ? '−' : ''}tan({referenceAngleDeg}°)
+                  </span>
                 )}
                 <span>{targetVal.isExact ? '=' : '≈'}</span>
                 <SymbolicExpr value={targetVal} size="md" className={`font-semibold ${funcColor}`} />
@@ -314,11 +314,11 @@ export function MathematicalDerivation({ state, mode }: MathematicalDerivationPr
           ) : (
             <div className="space-y-1.5 font-math text-base text-slate-900 dark:text-slate-100">
               {quadrant !== 'I' && (
-                <p>
+                <p className="min-h-[24px] flex items-center">
                   {funcLabel}({angleDeg}°) = {funcLabel}({getSubstitutedAngle()})
                 </p>
               )}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="min-h-[46px] flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>
                   {quadrant === 'I' ? `${funcLabel}(${angleDeg}°)` : `= ${isNegative ? '−' : ''}${funcLabel}(${referenceAngleDeg}°)`}
                 </span>

@@ -73,7 +73,7 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
                 = 1
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
+              <div className="min-h-[44px] flex flex-wrap items-center gap-x-1.5 gap-y-2">
                 <span>=</span>
                 <span className="inline-flex items-center">
                   <span className="text-slate-500">(</span>
@@ -98,7 +98,7 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <div className="min-h-[40px] flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span>{state.isSpecialAngle ? '=' : '≈'}</span>
                 <SymbolicExpr
                   value={sinSq}
@@ -123,7 +123,7 @@ export function IdentityInspector({ state }: IdentityInspectorProps) {
               2. Identitas Rasio Tangen
             </h3>
 
-            <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 p-3 font-math text-base text-slate-900 dark:text-slate-100">
+            <div className="min-h-[72px] flex items-center rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 p-3 font-math text-base text-slate-900 dark:text-slate-100">
               {state.tan.isUndefined ? (
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
