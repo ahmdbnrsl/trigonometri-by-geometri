@@ -303,10 +303,11 @@ export function PiRadianLab({
                 <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                   8–9. Hubungan Radian dengan Fungsi Trigonometri
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="min-h-[120px] sm:min-h-[60px] text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                   Derajat dan radian hanyalah dua bahasa berbeda untuk sudut geometris yang sama. Pada sudut aktif saat ini (
-                  <span className="font-mono-tabular font-semibold">{trigState.angleDegFormatted}°</span> ={' '}
-                  <RadianExpr value={trigState.angleRadSymbolic} size="xs" inline showRadUnit />), titik{' '}
+                  <span className="font-mono-tabular font-semibold">{trigState.angleDegFormatted}°</span>{' '}
+                  {trigState.angleRadSymbolic.isExact ? '=' : '≈'}{' '}
+                  <RadianExpr value={trigState.angleRadSymbolic} size="xs" inline showRadUnit showApproxPrefix={false} />), titik{' '}
                   <span className="font-math italic">P</span> pada lingkaran satuan tidak berpindah sedikit pun sehingga nilai
                   sinus, cosinus, dan tangen selalu sama persis:
                 </p>
@@ -315,7 +316,7 @@ export function PiRadianLab({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/60 p-3 space-y-1.5">
                   <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Sinus</p>
-                  <div className="min-h-[44px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
+                  <div className="min-h-[68px] sm:min-h-[58px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
                     <span>sin({trigState.angleDegFormatted}°) =</span>
                     <span className="inline-flex items-baseline">
                       <span>sin(</span>
@@ -329,7 +330,7 @@ export function PiRadianLab({
 
                 <div className="rounded-lg bg-orange-50/50 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-900/60 p-3 space-y-1.5">
                   <p className="text-[11px] font-semibold text-orange-700 dark:text-orange-400">Cosinus</p>
-                  <div className="min-h-[44px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
+                  <div className="min-h-[68px] sm:min-h-[58px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
                     <span>cos({trigState.angleDegFormatted}°) =</span>
                     <span className="inline-flex items-baseline">
                       <span>cos(</span>
@@ -343,7 +344,7 @@ export function PiRadianLab({
 
                 <div className="rounded-lg bg-violet-50/50 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-900/60 p-3 space-y-1.5">
                   <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-400">Tangen</p>
-                  <div className="min-h-[44px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
+                  <div className="min-h-[68px] sm:min-h-[58px] flex flex-wrap items-center gap-1.5 font-math text-sm text-slate-900 dark:text-white">
                     <span>tan({trigState.angleDegFormatted}°) =</span>
                     <span className="inline-flex items-baseline">
                       <span>tan(</span>

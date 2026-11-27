@@ -27,7 +27,7 @@ export function DegreeRadianConverter({ state }: DegreeRadianConverterProps) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* Derajat -> Radian */}
-        <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
+        <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Derajat → Radian
@@ -38,13 +38,13 @@ export function DegreeRadianConverter({ state }: DegreeRadianConverterProps) {
             </span>
           </div>
 
-          <div className="min-h-[56px] flex flex-wrap items-center gap-x-2 gap-y-2 font-math text-sm sm:text-base text-slate-900 dark:text-slate-100">
+          <div className="min-h-[88px] sm:min-h-[56px] flex flex-wrap items-center gap-x-2 gap-y-2 font-math text-sm sm:text-base text-slate-900 dark:text-slate-100">
             <span className="font-mono-tabular font-semibold text-violet-700 dark:text-violet-400">
               {conv.angleDegFormatted}°
             </span>
             <span>×</span>
             <MathFraction numerator="π" denominator="180" size="sm" />
-            <span>=</span>
+            <span>{conv.hasExactRationalPi || conv.radSymbolic.isExact ? '=' : '≈'}</span>
 
             {conv.hasExactRationalPi && conv.reducedPiNum !== undefined && conv.reducedPiDen !== undefined ? (
               <>
@@ -83,13 +83,14 @@ export function DegreeRadianConverter({ state }: DegreeRadianConverterProps) {
                   value={conv.radSymbolic}
                   size="sm"
                   showRadUnit
+                  showApproxPrefix={false}
                   className="font-semibold text-teal-700 dark:text-teal-300"
                 />
               </>
             )}
           </div>
 
-          <p className="min-h-[18px] text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="min-h-[34px] sm:min-h-[18px] lg:min-h-[34px] xl:min-h-[18px] text-[11px] leading-snug text-slate-500 dark:text-slate-400">
             {conv.hasExactRationalPi &&
             conv.rawDegNum !== undefined &&
             conv.rawDegNum > 0 &&
@@ -105,7 +106,7 @@ export function DegreeRadianConverter({ state }: DegreeRadianConverterProps) {
         </div>
 
         {/* Radian -> Derajat */}
-        <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
+        <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Radian → Derajat
@@ -139,7 +140,7 @@ export function DegreeRadianConverter({ state }: DegreeRadianConverterProps) {
             </span>
           </div>
 
-          <p className="min-h-[18px] text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="min-h-[34px] sm:min-h-[18px] lg:min-h-[34px] xl:min-h-[18px] text-[11px] leading-snug text-slate-500 dark:text-slate-400">
             {conv.hasExactRationalPi && conv.reducedPiNum !== undefined && conv.reducedPiNum > 0
               ? 'Faktor π saling meniadakan (π / π = 1), menyisakan perhitungan derajat yang eksak.'
               : state.isOneRadian

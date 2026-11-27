@@ -233,7 +233,12 @@ export function formatAnglePlain(
   if (unit === 'rad') return radStr;
 
   // 'both'
-  return compactBoth ? `${degStr} (${radStr})` : `${degStr} = ${radStr}`;
+  if (compactBoth) {
+    return `${degStr} (${radStr})`;
+  }
+  return radSym.isExact
+    ? `${degStr} = ${radStr}`
+    : `${degStr} ≈ ${radStr.replace(/^≈\s*/, '')}`;
 }
 
 /**

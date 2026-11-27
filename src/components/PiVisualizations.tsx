@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, UnfoldHorizontal } from 'lucide-react';
 import { TrigState } from '../math/trigMath';
 import {
@@ -6,6 +6,12 @@ import {
   formatCleanNumber,
   ONE_RADIAN_DEG,
 } from '../math/radianMath';
+import {
+  AnnotationSpec,
+  estimateSvgTextWidth,
+  ObstacleSpec,
+  solveAnnotationLayout,
+} from '../math/annotationLayout';
 import { MathFraction, RadianExpr, SymbolicExpr } from './MathDisplay';
 
 /* ============================================================================
@@ -31,12 +37,12 @@ export function PiRatioExplorer({
   const kCoeffText = formatCleanNumber(geo.circumferencePiCoeff);
   const kSymbolicText = geo.circumferencePiCoeff === 1 ? 'π' : `${kCoeffText}π`;
 
-  // Scale circle cleanly inside fixed 280x260 viewBox for r ∈ [0.5, 5]
+  // Scale circle cleanly inside fixed 280x260 viewBox for r ∈ [0.5, 5] with guaranteed top/bottom headroom
   const svgW = 280;
-  const svgH = 250;
+  const svgH = 260;
   const cx = svgW / 2;
-  const cy = svgH / 2;
-  const drawR = 24 + (radius / 5) * 78; // 31.8px at r=0.5 up to 102px at r=5
+  const cy = 122;
+  const drawR = 26 + ((radius - 0.5) / 4.5) * 62; // 26px at r=0.5 up to 88px at r=5
 
   const px = cx + drawR * Math.cos(trigState.angleRad);
   const py = cy - drawR * Math.sin(trigState.angleRad);
@@ -78,6 +84,99 @@ export function PiRatioExplorer({
   })();
 
   const hasTri = !trigState.isAxisAngle && Math.abs(px - cx) > 6 && Math.abs(py - cy) > 6;
+  const diamBarY = cy + drawR + 15;
+
+  const kLabelText = `K = ${kSymbolicText}`;
+  const dLabelText = `d = ${dText}`;
+  const rLabelText = `r = ${rText}`;
+  const rBadgeW = Math.max(40, estimateSvgTextWidth(rLabelText, 10.5, false) + 12);
+  const rBadgeH = 19;
+
+  // Collision-aware placement for K, d, and r badges inside PiRatioExplorer
+  const placedPiLabels = useMemo(() => {
+    const bounds = { x: 0, y: 0, width: svgW, height: svgH };
+    const obstacles: ObstacleSpec[] = [
+      { kind: 'circle', cx: px, cy: py, r: 7, weight: 6000, margin: 3 },
+      { kind: 'circle', cx, cy, r: 5, weight: 4000, margin: 3 },
+      { kind: 'segment', segment: { x1: cx, y1: cy, x2: px, y2: py }, weight: 320, margin: 2.5 },
+      {
+        kind: 'segment',
+        segment: { x1: cx - drawR, y1: diamBarY, x2: cx + drawR, y2: diamBarY },
+        weight: 1600,
+        margin: 3,
+      },
+    ];
+    if (hasTri) {
+      obstacles.push(
+        { kind: 'segment', segment: { x1: cx, y1: cy, x2: qx, y2: qy }, weight: 300, margin: 2 },
+        { kind: 'segment', segment: { x1: qx, y1: qy, x2: px, y2: py }, weight: 300, margin: 2 }
+      );
+    }
+
+    const ux = Math.cos(trigState.angleRad);
+    const uy = -Math.sin(trigState.angleRad);
+    const nx = -uy;
+    const ny = ux;
+    const midX = (cx + px) / 2;
+    const midY = (cy + py) / 2;
+    const kW = estimateSvgTextWidth(kLabelText, 12, false) + 10;
+    const dW = estimateSvgTextWidth(dLabelText, 11.5, false) + 10;
+
+    const specs: AnnotationSpec[] = [
+      {
+        id: 'pi-K',
+        priority: 95,
+        width: kW,
+        height: 18,
+        anchor: { x: cx, y: cy - drawR },
+        candidates: [
+          { key: 'top-center', cx, cy: Math.max(15, cy - drawR - 14), preferredPenalty: 0 },
+          { key: 'top-left', cx: cx - Math.min(54, drawR * 0.55 + 18), cy: Math.max(15, cy - drawR - 12), preferredPenalty: 6 },
+          { key: 'top-right', cx: cx + Math.min(54, drawR * 0.55 + 18), cy: Math.max(15, cy - drawR - 12), preferredPenalty: 6 },
+        ],
+        allowLeaderLine: false,
+      },
+      {
+        id: 'pi-d',
+        priority: 92,
+        width: dW,
+        height: 18,
+        anchor: { x: cx, y: diamBarY },
+        candidates: [
+          { key: 'below-bar', cx, cy: diamBarY + 15, preferredPenalty: 0 },
+          { key: 'below-bar-tight', cx, cy: diamBarY + 13, preferredPenalty: 4 },
+        ],
+        allowLeaderLine: false,
+      },
+      {
+        id: 'pi-r',
+        priority: 80,
+        width: rBadgeW,
+        height: rBadgeH,
+        anchor: { x: midX, y: midY },
+        candidates: [
+          { key: 'perp-pos', cx: midX + nx * 18, cy: midY + ny * 18, preferredPenalty: 0 },
+          { key: 'perp-neg', cx: midX - nx * 18, cy: midY - ny * 18, preferredPenalty: 2 },
+          { key: 'perp-pos-far', cx: midX + nx * 26, cy: midY + ny * 26, preferredPenalty: 6 },
+          { key: 'perp-neg-far', cx: midX - nx * 26, cy: midY - ny * 26, preferredPenalty: 6 },
+          { key: 'out-radial', cx: cx + (drawR + 24) * ux, cy: cy + (drawR + 24) * uy, preferredPenalty: 14, needsLeader: true },
+          { key: 'corner-tl', cx: 36, cy: 36, preferredPenalty: 22, needsLeader: true },
+        ],
+        allowLeaderLine: true,
+        leaderThreshold: 24,
+      },
+    ];
+
+    return solveAnnotationLayout(specs, obstacles, bounds, {
+      padding: 4,
+      boundMargin: 6,
+      enableFallbackSearch: true,
+    });
+  }, [cx, cy, drawR, px, py, qx, qy, hasTri, diamBarY, trigState.angleRad, kLabelText, dLabelText, rBadgeW, rBadgeH]);
+
+  const placedK = placedPiLabels.get('pi-K');
+  const placedD = placedPiLabels.get('pi-d');
+  const placedR = placedPiLabels.get('pi-r');
 
   return (
     <div className="space-y-4">
@@ -161,29 +260,34 @@ export function PiRatioExplorer({
               />
             )}
 
-            {/* Diameter d (Rose) across horizontal axis slightly below center */}
+            {/* Diameter d (Rose) across horizontal axis cleanly below circle */}
             <line
               x1={cx - drawR}
-              y1={cy + drawR + 18}
+              y1={diamBarY}
               x2={cx + drawR}
-              y2={cy + drawR + 18}
+              y2={diamBarY}
               stroke={colors.d}
               strokeWidth={2.5}
               strokeLinecap="round"
             />
-            <line x1={cx - drawR} y1={cy + drawR + 13} x2={cx - drawR} y2={cy + drawR + 23} stroke={colors.d} strokeWidth={1.6} />
-            <line x1={cx + drawR} y1={cy + drawR + 13} x2={cx + drawR} y2={cy + drawR + 23} stroke={colors.d} strokeWidth={1.6} />
-            <text
-              x={cx}
-              y={cy + drawR + 33}
-              textAnchor="middle"
-              fontFamily="var(--font-math)"
-              fontWeight={600}
-              fontSize={11.5}
-              fill={colors.d}
-            >
-              d = {dText}
-            </text>
+            <line x1={cx - drawR} y1={diamBarY - 5} x2={cx - drawR} y2={diamBarY + 5} stroke={colors.d} strokeWidth={1.6} />
+            <line x1={cx + drawR} y1={diamBarY - 5} x2={cx + drawR} y2={diamBarY + 5} stroke={colors.d} strokeWidth={1.6} />
+            {placedD && (
+              <g data-annotation-id="pi-d" style={{ pointerEvents: 'none' }}>
+                <text
+                  x={placedD.cx}
+                  y={placedD.cy}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily="var(--font-math)"
+                  fontWeight={600}
+                  fontSize={11.5}
+                  fill={colors.d}
+                >
+                  {dLabelText}
+                </text>
+              </g>
+            )}
 
             {/* Right triangle scaled by r */}
             {hasTri && (
@@ -198,44 +302,65 @@ export function PiRatioExplorer({
             <circle cx={cx} cy={cy} r={3} fill={colors.text} />
             <circle cx={px} cy={py} r={4.5} fill={colors.r} />
 
-            {/* Top label K */}
-            <text
-              x={cx}
-              y={Math.max(15, cy - drawR - 10)}
-              textAnchor="middle"
-              fontFamily="var(--font-math)"
-              fontWeight={600}
-              fontSize={12}
-              fill={colors.k}
-            >
-              K = {kSymbolicText}
-            </text>
+            {/* Top label K (collision-aware) */}
+            {placedK && (
+              <g data-annotation-id="pi-K" style={{ pointerEvents: 'none' }}>
+                <text
+                  x={placedK.cx}
+                  y={placedK.cy}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily="var(--font-math)"
+                  fontWeight={600}
+                  fontSize={12}
+                  fill={colors.k}
+                >
+                  {kLabelText}
+                </text>
+              </g>
+            )}
 
-            {/* Radius badge */}
-            <g>
-              <rect
-                x={(cx + px) / 2 - 19}
-                y={(cy + py) / 2 - 10}
-                width={38}
-                height={18}
-                rx={4}
-                fill={colors.badgeBg}
-                stroke={colors.r}
-                strokeWidth={0.9}
-              />
-              <text
-                x={(cx + px) / 2}
-                y={(cy + py) / 2}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontFamily="var(--font-math)"
-                fontWeight={600}
-                fontSize={10.5}
-                fill={colors.r}
-              >
-                r = {rText}
-              </text>
-            </g>
+            {/* Radius badge (collision-aware with optional leader line) */}
+            {placedR && (
+              <g style={{ pointerEvents: 'none' }}>
+                {placedR.needsLeader && (
+                  <line
+                    x1={placedR.leaderFrom.x}
+                    y1={placedR.leaderFrom.y}
+                    x2={placedR.leaderTo.x}
+                    y2={placedR.leaderTo.y}
+                    stroke={colors.r}
+                    strokeWidth={0.9}
+                    strokeDasharray="2 2"
+                    opacity={0.75}
+                  />
+                )}
+                <g data-annotation-id="pi-r">
+                  <rect
+                    x={placedR.cx - rBadgeW / 2}
+                    y={placedR.cy - rBadgeH / 2}
+                    width={rBadgeW}
+                    height={rBadgeH}
+                    rx={4}
+                    fill={colors.badgeBg}
+                    stroke={colors.r}
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    x={placedR.cx}
+                    y={placedR.cy}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="var(--font-math)"
+                    fontWeight={600}
+                    fontSize={10.5}
+                    fill={colors.r}
+                  >
+                    {rLabelText}
+                  </text>
+                </g>
+              </g>
+            )}
           </svg>
         </div>
 
@@ -344,24 +469,24 @@ export function PiRatioExplorer({
             <p className="font-semibold text-slate-700 dark:text-slate-200">
               Tetap konstan (tidak bergantung pada <span className="font-math italic">r</span>):
             </p>
-            <ul className="space-y-1 text-slate-600 dark:text-slate-400">
-              <li className="flex items-center justify-between gap-2">
+            <ul className="divide-y divide-slate-100/80 dark:divide-slate-800/60 text-slate-600 dark:text-slate-400">
+              <li className="h-[36px] flex items-center justify-between gap-2">
                 <span>Rasio <span className="font-math italic">K / d</span></span>
                 <span className="font-math font-semibold text-violet-700 dark:text-violet-400">π ≈ 3.1416</span>
               </li>
-              <li className="flex items-center justify-between gap-2">
+              <li className="h-[36px] flex items-center justify-between gap-2">
                 <span>Sudut <span className="font-math italic">θ = s / r</span></span>
                 <RadianExpr value={trigState.angleRadSymbolic} size="xs" inline showRadUnit className="font-semibold text-teal-700 dark:text-teal-300" />
               </li>
-              <li className="flex items-center justify-between gap-2">
+              <li className="h-[36px] flex items-center justify-between gap-2">
                 <span><span className="font-math">sin θ = y / r</span></span>
                 <SymbolicExpr value={trigState.sin} size="xs" className="font-semibold text-emerald-700 dark:text-emerald-400" />
               </li>
-              <li className="flex items-center justify-between gap-2">
+              <li className="h-[36px] flex items-center justify-between gap-2">
                 <span><span className="font-math">cos θ = x / r</span></span>
                 <SymbolicExpr value={trigState.cos} size="xs" className="font-semibold text-orange-700 dark:text-orange-400" />
               </li>
-              <li className="flex items-center justify-between gap-2">
+              <li className="h-[36px] flex items-center justify-between gap-2">
                 <span><span className="font-math">tan θ = y / x</span></span>
                 {trigState.tan.isUndefined ? (
                   <span className="font-semibold text-rose-600 dark:text-rose-400">Tidak Terdefinisi</span>

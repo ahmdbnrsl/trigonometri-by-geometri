@@ -127,7 +127,9 @@ export default function App() {
                 <span className="font-math italic font-semibold text-violet-600 dark:text-violet-400 text-sm sm:text-base">
                   θ
                 </span>
-                <span className="font-math text-slate-400">=</span>
+                <span className="font-math text-slate-400">
+                  {angleUnit === 'rad' && !trigState.angleRadSymbolic.isExact ? '≈' : '='}
+                </span>
                 <span
                   data-testid="main-angle-indicator"
                   className="inline-flex items-center font-bold text-slate-900 dark:text-white"
@@ -138,6 +140,7 @@ export default function App() {
                     unit={angleUnit}
                     size="xs"
                     showRadUnit={angleUnit !== 'deg'}
+                    showApproxPrefix={false}
                     inline={angleUnit === 'both'}
                     radClassName="text-teal-700 dark:text-teal-300"
                   />
@@ -155,7 +158,9 @@ export default function App() {
                 <span className="font-math italic font-semibold text-amber-600 dark:text-amber-400 text-sm sm:text-base">
                   α
                 </span>
-                <span className="font-math text-slate-400">=</span>
+                <span className="font-math text-slate-400">
+                  {!trigState.isAxisAngle && angleUnit === 'rad' && !trigState.refRadSymbolic.isExact ? '≈' : '='}
+                </span>
                 {trigState.isAxisAngle ? (
                   <span
                     data-testid="ref-angle-indicator"
@@ -175,6 +180,7 @@ export default function App() {
                       unit={angleUnit}
                       size="xs"
                       showRadUnit={false}
+                      showApproxPrefix={false}
                       inline={angleUnit === 'both'}
                     />
                   </span>

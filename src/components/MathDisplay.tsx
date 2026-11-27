@@ -1,6 +1,7 @@
 import React from 'react';
 import { SymbolicValue } from '../math/trigMath';
 import { AngleUnit, formatDegreeNumber, RadianSymbolic } from '../math/radianMath';
+import { estimateSvgTextWidth } from '../math/annotationLayout';
 
 export interface MathSqrtProps {
   radicand: number | string;
@@ -206,6 +207,81 @@ export interface SvgSymbolicValueProps {
   bgFill?: string;
   bgStroke?: string;
   opacity?: number;
+  dataAnnotationId?: string;
+}
+
+export interface SvgSymbolicBadgeMetrics {
+  width: number;
+  height: number;
+  contentW: number;
+  prefixW: number;
+  valW: number;
+  signW: number;
+  fracNumW: number;
+  effectivePrefix: string;
+  displayText: string;
+  isFrac: boolean;
+  isApprox: boolean;
+}
+
+/**
+ * Computes exact rendered badge dimensions and clean approximation notation
+ * (converting trailing "= " in prefix to "≈ " whenever the displayed value is approximate,
+ * eliminating redundant "= ≈" combinations).
+ */
+export function measureSvgSymbolicBadge(
+  value: SymbolicValue,
+  fontSize = 12,
+  showExact = true,
+  prefix?: string
+): SvgSymbolicBadgeMetrics {
+  const isFrac = showExact && value.isExact && !value.isUndefined && (value.denominator ?? 1) > 1;
+  const isApprox = (!showExact || !value.isExact) && !value.isDecimalExact && !value.isUndefined;
+
+  let effectivePrefix = prefix ?? '';
+  let displayText: string;
+
+  if (!showExact || !value.isExact) {
+    if (isApprox && /=\s*$/.test(effectivePrefix)) {
+      effectivePrefix = effectivePrefix.replace(/=\s*$/, '≈ ');
+      displayText = value.decimalText;
+    } else {
+      displayText = `${isApprox ? '≈' : ''}${value.decimalText}`;
+    }
+  } else {
+    displayText = value.plainText;
+  }
+
+  const prefixW = effectivePrefix
+    ? estimateSvgTextWidth(effectivePrefix, fontSize, false) + (isFrac ? 2 : 0.5)
+    : 0;
+  const signW = isFrac && value.sign < 0 ? fontSize * 0.62 : 0;
+  const fracNumW = isFrac
+    ? value.numeratorSqrt !== undefined
+      ? fontSize * 1.48
+      : fontSize * 0.84
+    : 0;
+  const valW = isFrac
+    ? signW + Math.max(fracNumW, fontSize * 0.85) + 2
+    : estimateSvgTextWidth(displayText, fontSize, !(showExact && value.isExact)) + 1;
+  const contentW = prefixW + valW;
+
+  const width = Math.max(contentW + 14, 30);
+  const height = isFrac ? fontSize * 2.38 + 6 : fontSize * 1.48 + 6;
+
+  return {
+    width,
+    height,
+    contentW,
+    prefixW,
+    valW,
+    signW,
+    fracNumW,
+    effectivePrefix,
+    displayText,
+    isFrac,
+    isApprox,
+  };
 }
 
 export function SvgSymbolicBadge({
@@ -220,37 +296,23 @@ export function SvgSymbolicBadge({
   bgFill,
   bgStroke,
   opacity = 1,
+  dataAnnotationId,
 }: SvgSymbolicValueProps) {
-  const isFrac = showExact && value.isExact && !value.isUndefined && (value.denominator ?? 1) > 1;
-  const displayText = !showExact || !value.isExact
-    ? `${!value.isDecimalExact ? '≈' : ''}${value.decimalText}`
-    : value.plainText;
-
-  // Accurate narrow metric estimate for prefix like "x = " or "Samping = "
-  const prefixW = prefix ? prefix.length * (fontSize * 0.45) + 2 : 0;
-  const signW = isFrac && value.sign < 0 ? fontSize * 0.58 : 0;
-  const fracNumW = isFrac
-    ? value.numeratorSqrt !== undefined
-      ? fontSize * 1.38
-      : fontSize * 0.78
-    : 0;
-  const valW = isFrac
-    ? signW + Math.max(fracNumW, fontSize * 0.8) + 2
-    : displayText.length * (fontSize * 0.54) + 2;
-  const contentW = prefixW + valW;
-
-  const boxW = Math.max(contentW + 12, 28);
-  const boxH = isFrac ? fontSize * 2.35 + 6 : fontSize * 1.45 + 6;
-  const startX = cx - contentW / 2;
+  const m = measureSvgSymbolicBadge(value, fontSize, showExact, prefix);
+  const startX = cx - m.contentW / 2;
 
   return (
-    <g opacity={opacity} style={{ pointerEvents: 'none' }}>
+    <g
+      opacity={opacity}
+      style={{ pointerEvents: 'none' }}
+      data-annotation-id={dataAnnotationId}
+    >
       {bgFill && (
         <rect
-          x={cx - boxW / 2}
-          y={cy - boxH / 2}
-          width={boxW}
-          height={boxH}
+          x={cx - m.width / 2}
+          y={cy - m.height / 2}
+          width={m.width}
+          height={m.height}
           rx={5}
           fill={bgFill}
           stroke={bgStroke ?? 'none'}
@@ -258,7 +320,7 @@ export function SvgSymbolicBadge({
         />
       )}
 
-      {prefix && (
+      {m.effectivePrefix && (
         <text
           x={startX}
           y={cy}
@@ -269,15 +331,15 @@ export function SvgSymbolicBadge({
           fontFamily="var(--font-math)"
           fontWeight={600}
         >
-          {prefix}
+          {m.effectivePrefix}
         </text>
       )}
 
-      {isFrac ? (
+      {m.isFrac ? (
         <g>
           {value.sign < 0 && (
             <text
-              x={startX + prefixW + signW / 2}
+              x={startX + m.prefixW + m.signW / 2}
               y={cy}
               dominantBaseline="central"
               textAnchor="middle"
@@ -291,7 +353,7 @@ export function SvgSymbolicBadge({
           )}
           {/* Numerator */}
           <text
-            x={startX + prefixW + signW + fracNumW / 2 + 1}
+            x={startX + m.prefixW + m.signW + m.fracNumW / 2 + 1}
             y={cy - fontSize * 0.54}
             dominantBaseline="central"
             textAnchor="middle"
@@ -304,9 +366,9 @@ export function SvgSymbolicBadge({
           </text>
           {/* Fraction bar */}
           <line
-            x1={startX + prefixW + signW + 1}
+            x1={startX + m.prefixW + m.signW + 1}
             y1={cy}
-            x2={startX + prefixW + signW + fracNumW + 1}
+            x2={startX + m.prefixW + m.signW + m.fracNumW + 1}
             y2={cy}
             stroke={fill}
             strokeWidth={1.15}
@@ -314,7 +376,7 @@ export function SvgSymbolicBadge({
           />
           {/* Denominator */}
           <text
-            x={startX + prefixW + signW + fracNumW / 2 + 1}
+            x={startX + m.prefixW + m.signW + m.fracNumW / 2 + 1}
             y={cy + fontSize * 0.6}
             dominantBaseline="central"
             textAnchor="middle"
@@ -328,7 +390,7 @@ export function SvgSymbolicBadge({
         </g>
       ) : (
         <text
-          x={startX + prefixW + valW / 2}
+          x={startX + m.prefixW + m.valW / 2}
           y={cy}
           dominantBaseline="central"
           textAnchor="middle"
@@ -337,7 +399,7 @@ export function SvgSymbolicBadge({
           fontFamily={showExact && value.isExact ? 'var(--font-math)' : 'var(--font-mono)'}
           fontWeight={600}
         >
-          {displayText}
+          {m.displayText}
         </text>
       )}
     </g>
@@ -455,6 +517,7 @@ export interface AngleValueProps {
   unit: AngleUnit;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   showRadUnit?: boolean;
+  showApproxPrefix?: boolean;
   inline?: boolean;
   separator?: string;
   className?: string;
@@ -468,6 +531,7 @@ export function AngleValue({
   unit,
   size = 'sm',
   showRadUnit = false,
+  showApproxPrefix = true,
   inline = false,
   separator = '=',
   className = '',
@@ -486,20 +550,26 @@ export function AngleValue({
         value={radSymbolic}
         size={size}
         showRadUnit={showRadUnit}
+        showApproxPrefix={showApproxPrefix}
         inline={inline}
         className={`${className} ${radClassName}`}
       />
     );
   }
 
+  const effectiveSeparator = !radSymbolic.isExact && separator === '=' ? '≈' : separator;
+
   return (
     <span className={`inline-flex items-center gap-1 ${className}`}>
       <span className={`font-mono-tabular ${s.text}`}>{degStr}</span>
-      <span className="font-math text-slate-400 dark:text-slate-500 text-[0.85em]">{separator}</span>
+      <span className="font-math text-slate-400 dark:text-slate-500 text-[0.85em]">
+        {effectiveSeparator}
+      </span>
       <RadianExpr
         value={radSymbolic}
         size={size}
         showRadUnit={showRadUnit}
+        showApproxPrefix={radSymbolic.isExact || separator !== '='}
         inline={inline}
         className={radClassName}
       />
@@ -516,9 +586,77 @@ export interface SvgRadianBadgeProps {
   prefix?: string;
   bgFill?: string;
   bgStroke?: string;
+  dataAnnotationId?: string;
 }
 
-/** Pure SVG renderer for a RadianSymbolic value (e.g. s = 2π/3 or s = 1) inside coordinate planes */
+export interface SvgRadianBadgeMetrics {
+  width: number;
+  height: number;
+  contentW: number;
+  prefixW: number;
+  fracW: number;
+  valW: number;
+  effectivePrefix: string;
+  displayText: string;
+  numText: string;
+  isFrac: boolean;
+}
+
+export function measureSvgRadianBadge(
+  value: RadianSymbolic,
+  fontSize = 11.5,
+  prefix = 's = '
+): SvgRadianBadgeMetrics {
+  const isFrac = value.isExactPiMultiple && value.piDen > 1;
+  const isApprox = !value.isExact;
+
+  let effectivePrefix = prefix;
+  let displayText: string;
+
+  if (value.isExactOneRad) {
+    displayText = '1';
+  } else if (value.isExactPiMultiple) {
+    displayText = value.plainText;
+  } else if (/=\s*$/.test(effectivePrefix)) {
+    effectivePrefix = effectivePrefix.replace(/=\s*$/, '≈ ');
+    displayText = value.decimalText;
+  } else {
+    displayText = `≈ ${value.decimalText}`;
+  }
+
+  const numText = value.piNum === 1 ? 'π' : `${value.piNum}π`;
+  const prefixW = effectivePrefix
+    ? estimateSvgTextWidth(effectivePrefix, fontSize, false) + (isFrac ? 2 : 0.5)
+    : 0;
+  const fracW = isFrac
+    ? Math.max(
+        estimateSvgTextWidth(numText, fontSize * 0.88, false),
+        estimateSvgTextWidth(String(value.piDen), fontSize * 0.88, false)
+      ) + 5
+    : 0;
+  const valW = isFrac
+    ? fracW
+    : estimateSvgTextWidth(displayText, fontSize, isApprox) + 1;
+  const contentW = prefixW + valW;
+
+  const width = Math.max(contentW + 14, 36);
+  const height = isFrac ? fontSize * 2.34 + 6 : fontSize * 1.48 + 6;
+
+  return {
+    width,
+    height,
+    contentW,
+    prefixW,
+    fracW,
+    valW,
+    effectivePrefix,
+    displayText,
+    numText,
+    isFrac,
+  };
+}
+
+/** Pure SVG renderer for a RadianSymbolic value (e.g. s = 2π/3, s = 1, or s ≈ 0.2094) inside coordinate planes */
 export function SvgRadianBadge({
   value,
   cx,
@@ -528,39 +666,26 @@ export function SvgRadianBadge({
   prefix = 's = ',
   bgFill,
   bgStroke,
+  dataAnnotationId,
 }: SvgRadianBadgeProps) {
-  const isFrac = value.isExactPiMultiple && value.piDen > 1;
-  const displayText = value.isExactOneRad
-    ? '1'
-    : value.isExactPiMultiple
-      ? value.plainText
-      : `≈ ${value.decimalText}`;
-
-  const numText = value.piNum === 1 ? 'π' : `${value.piNum}π`;
-  const prefixW = prefix ? prefix.length * (fontSize * 0.48) + 2 : 0;
-  const fracW = isFrac ? Math.max(numText.length * fontSize * 0.56, String(value.piDen).length * fontSize * 0.56) + 4 : 0;
-  const valW = isFrac ? fracW : displayText.length * (fontSize * 0.55) + 2;
-  const contentW = prefixW + valW;
-
-  const boxW = Math.max(contentW + 12, 34);
-  const boxH = isFrac ? fontSize * 2.3 + 6 : fontSize * 1.45 + 6;
-  const startX = cx - contentW / 2;
+  const m = measureSvgRadianBadge(value, fontSize, prefix);
+  const startX = cx - m.contentW / 2;
 
   return (
-    <g style={{ pointerEvents: 'none' }}>
+    <g style={{ pointerEvents: 'none' }} data-annotation-id={dataAnnotationId}>
       {bgFill && (
         <rect
-          x={cx - boxW / 2}
-          y={cy - boxH / 2}
-          width={boxW}
-          height={boxH}
+          x={cx - m.width / 2}
+          y={cy - m.height / 2}
+          width={m.width}
+          height={m.height}
           rx={5}
           fill={bgFill}
           stroke={bgStroke ?? 'none'}
           strokeWidth={bgStroke ? 1 : 0}
         />
       )}
-      {prefix && (
+      {m.effectivePrefix && (
         <text
           x={startX}
           y={cy}
@@ -571,13 +696,13 @@ export function SvgRadianBadge({
           fontFamily="var(--font-math)"
           fontWeight={600}
         >
-          {prefix}
+          {m.effectivePrefix}
         </text>
       )}
-      {isFrac ? (
+      {m.isFrac ? (
         <g>
           <text
-            x={startX + prefixW + fracW / 2}
+            x={startX + m.prefixW + m.fracW / 2}
             y={cy - fontSize * 0.52}
             dominantBaseline="central"
             textAnchor="middle"
@@ -586,19 +711,19 @@ export function SvgRadianBadge({
             fontFamily="var(--font-math)"
             fontWeight={600}
           >
-            {numText}
+            {m.numText}
           </text>
           <line
-            x1={startX + prefixW + 1}
+            x1={startX + m.prefixW + 1}
             y1={cy}
-            x2={startX + prefixW + fracW - 1}
+            x2={startX + m.prefixW + m.fracW - 1}
             y2={cy}
             stroke={fill}
             strokeWidth={1.15}
             strokeLinecap="round"
           />
           <text
-            x={startX + prefixW + fracW / 2}
+            x={startX + m.prefixW + m.fracW / 2}
             y={cy + fontSize * 0.58}
             dominantBaseline="central"
             textAnchor="middle"
@@ -612,7 +737,7 @@ export function SvgRadianBadge({
         </g>
       ) : (
         <text
-          x={startX + prefixW + valW / 2}
+          x={startX + m.prefixW + m.valW / 2}
           y={cy}
           dominantBaseline="central"
           textAnchor="middle"
@@ -621,7 +746,7 @@ export function SvgRadianBadge({
           fontFamily={value.isExact ? 'var(--font-math)' : 'var(--font-mono)'}
           fontWeight={600}
         >
-          {displayText}
+          {m.displayText}
         </text>
       )}
     </g>

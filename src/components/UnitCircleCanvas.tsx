@@ -1,8 +1,24 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TrigMode, TrigState } from '../math/trigMath';
 import { AngleUnit, formatAnglePlain } from '../math/radianMath';
+import {
+  AnnotationSpec,
+  CandidateSpec,
+  estimateSvgTextWidth,
+  ObstacleSpec,
+  rectFromCenter,
+  solveAnnotationLayout,
+} from '../math/annotationLayout';
 import { VisualizationSettingsState } from '../types';
-import { MathCoordPair, MathFraction, RadianExpr, SvgRadianBadge, SvgSymbolicBadge } from './MathDisplay';
+import {
+  MathCoordPair,
+  MathFraction,
+  measureSvgRadianBadge,
+  measureSvgSymbolicBadge,
+  RadianExpr,
+  SvgRadianBadge,
+  SvgSymbolicBadge,
+} from './MathDisplay';
 
 interface UnitCircleCanvasProps {
   state: TrigState;
@@ -79,6 +95,7 @@ export function UnitCircleCanvas({
 }: UnitCircleCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const prevPlacementsRef = useRef<Map<string, string>>(new Map());
   const [isDragging, setIsDragging] = useState(false);
   const [isCompact, setIsCompact] = useState<boolean>(false);
 
@@ -239,112 +256,835 @@ export function UnitCircleCanvas({
       ? describeAngleArc(mainArcR, 0, state.angleDeg, true)
       : '';
   const mainMidDeg = state.angleDeg === 360 ? 45 : state.angleDeg / 2;
-  const mainLabelR = mainArcR + 16;
-  const mainLabelX = CENTER + mainLabelR * Math.cos((mainMidDeg * Math.PI) / 180);
-  const mainLabelY = CENTER - mainLabelR * Math.sin((mainMidDeg * Math.PI) / 180);
 
   // Reference angle arc α (between terminal side and nearest horizontal axis)
   const refArcR = 52;
   let refArcPath = '';
   let refMidDeg = 0;
+  let refStartDeg = 0;
+  let refEndDeg = 0;
   if (settings.showReferenceAngleArc && !state.isAxisAngle) {
     if (state.quadrant === 'I') {
-      // In Q1, θ = α; draw α slightly outside main arc so both remain legible
+      // In Q1, θ = α; draw α slightly outside main arc so both arcs stay legible
+      refStartDeg = 0;
+      refEndDeg = state.angleDeg;
       refArcPath = describeAngleArc(refArcR, 0, state.angleDeg, true);
       refMidDeg = state.angleDeg / 2;
     } else if (state.quadrant === 'II') {
+      refStartDeg = state.angleDeg;
+      refEndDeg = 180;
       refArcPath = describeAngleArc(refArcR, state.angleDeg, 180, true);
       refMidDeg = (state.angleDeg + 180) / 2;
     } else if (state.quadrant === 'III') {
+      refStartDeg = 180;
+      refEndDeg = state.angleDeg;
       refArcPath = describeAngleArc(refArcR, 180, state.angleDeg, true);
       refMidDeg = (180 + state.angleDeg) / 2;
     } else if (state.quadrant === 'IV') {
+      refStartDeg = state.angleDeg;
+      refEndDeg = 360;
       refArcPath = describeAngleArc(refArcR, state.angleDeg, 360, true);
       refMidDeg = (state.angleDeg + 360) / 2;
     }
   }
-  const refLabelR = refArcR + 16;
-  const refLabelX = CENTER + refLabelR * Math.cos((refMidDeg * Math.PI) / 180);
-  const refLabelY = CENTER - refLabelR * Math.sin((refMidDeg * Math.PI) / 180);
 
-  // Adaptive side label positions (with leader lines when side is very short)
-  const sideXPx = state.sideX * UNIT_R;
-  const sideYPx = state.sideY * UNIT_R;
-
-  // Horizontal side (cos / x) label position — positioned cleanly away from axis tick labels
-  const xLabelMidX = (CENTER + qx) / 2;
-  const xLabelNeedsLeader = hasTriangle && sideXPx < 56;
-  const xLabelY = state.y >= 0 ? CENTER + 38 : CENTER - 30;
-  const xLabelTargetX = xLabelNeedsLeader
-    ? CENTER + (state.x >= 0 ? 64 : -64)
-    : xLabelMidX;
-  const xLabelTargetY = xLabelNeedsLeader
-    ? state.y >= 0
-      ? CENTER + 50
-      : CENTER - 44
-    : xLabelY;
-
-  // Vertical side (sin / y) label position
-  const yLabelMidY = (CENTER + py) / 2;
-  const yLabelNeedsLeader = hasTriangle && sideYPx < 48;
-  const yLabelOutDir = state.x >= 0 ? 1 : -1;
-  const yLabelTargetX = Math.max(
-    54,
-    Math.min(VIEW_SIZE - 54, qx + yLabelOutDir * (yLabelNeedsLeader ? 54 : 38))
-  );
-  const yLabelTargetY = yLabelNeedsLeader
-    ? CENTER + (state.y >= 0 ? -44 : 44)
-    : yLabelMidY;
-
-  // Hypotenuse (r = 1) label position — offset perpendicular to radius toward inside of quadrant
-  const hypMidX = (CENTER + px) / 2;
-  const hypMidY = (CENTER + py) / 2;
-  const perpDir =
-    state.quadrant === 'I' || state.quadrant === 'III' ? -1 : 1;
-  const normAngle = state.angleRad;
-  const hypOffsetX = -Math.sin(normAngle) * 20 * perpDir;
-  const hypOffsetY = -Math.cos(normAngle) * 20 * perpDir;
-  const rLabelX = hypMidX + hypOffsetX;
-  const rLabelY = hypMidY + hypOffsetY;
-
-  // Point P external label placement along outward radial vector
-  const pOutR = UNIT_R + 26;
-  const pLabelRawX = CENTER + pOutR * Math.cos(state.angleRad);
-  const pLabelRawY = CENTER - pOutR * Math.sin(state.angleRad);
-  const pLabelX = Math.max(32, Math.min(VIEW_SIZE - 32, pLabelRawX));
-  const pLabelY = Math.max(22, Math.min(VIEW_SIZE - 22, pLabelRawY));
+  // Combine overlapping θ and α labels into a single "θ = α" annotation in Quadrant I
+  const combineQ1AngleLabel =
+    state.quadrant === 'I' && !state.isAxisAngle && Boolean(mainArcPath) && Boolean(refArcPath);
 
   // Highlighted arc length s along the unit circle (r = 1 -> s = θ rad)
   const arcLengthPath =
     settings.showArcLength && state.angleDeg > 0
       ? describeAngleArc(UNIT_R, 0, state.angleDeg, true)
       : '';
-  // Choose a clean non-overlapping angle for the s badge outside the circle
-  const arcMidDeg =
-    state.angleDeg === 0
-      ? 18
-      : state.angleDeg === 360
-        ? 45
-        : state.angleDeg / 2;
-  // Slightly dodge axis arrows at 90°, 180°, 270°
-  const safeArcMidDeg =
-    Math.abs(arcMidDeg - 90) < 12
-      ? 68
-      : Math.abs(arcMidDeg - 180) < 12
-        ? 156
-        : arcMidDeg;
-  const arcBadgeR = UNIT_R + 30;
-  const arcBadgeX = Math.max(
-    46,
-    Math.min(VIEW_SIZE - 46, CENTER + arcBadgeR * Math.cos((safeArcMidDeg * Math.PI) / 180))
-  );
-  const arcBadgeY = Math.max(
-    28,
-    Math.min(VIEW_SIZE - 28, CENTER - arcBadgeR * Math.sin((safeArcMidDeg * Math.PI) / 180))
-  );
 
   const axisExtent = UNIT_R + 38;
   const angleAriaText = formatAnglePlain(state.angleDeg, angleUnit, { includeRadUnit: true });
+
+  // Measure dynamic SVG badges accurately so collision bounds match rendered boxes
+  const xBadgeMetrics = useMemo(
+    () => measureSvgSymbolicBadge(state.cos, 11.5, settings.showExactValues, 'x = '),
+    [state.cos, settings.showExactValues]
+  );
+  const yBadgeMetrics = useMemo(
+    () => measureSvgSymbolicBadge(state.sin, 11.5, settings.showExactValues, 'y = '),
+    [state.sin, settings.showExactValues]
+  );
+  const sBadgeMetrics = useMemo(
+    () => measureSvgRadianBadge(state.angleRadSymbolic, 11.5, 's = '),
+    [state.angleRadSymbolic]
+  );
+
+  // Dynamic collision-aware layout for all annotations inside the 520×520 unit circle
+  const placedAnnotations = useMemo(() => {
+    const bounds = { x: 0, y: 0, width: VIEW_SIZE, height: VIEW_SIZE };
+    const obstacles: ObstacleSpec[] = [];
+
+    // 1. Protected point markers (high weight — never covered by labels)
+    obstacles.push({ kind: 'circle', cx: px, cy: py, r: 10.5, weight: 9000, margin: 4 });
+    obstacles.push({ kind: 'circle', cx: CENTER, cy: CENTER, r: 5.5, weight: 5000, margin: 3 });
+    if (hasTriangle) {
+      obstacles.push({ kind: 'circle', cx: qx, cy: qy, r: 5, weight: 4500, margin: 3 });
+    }
+    if (showRefTri) {
+      obstacles.push({ kind: 'circle', cx: refX, cy: refY, r: 6.5, weight: 4500, margin: 3 });
+    }
+    if (settings.showArcLength) {
+      obstacles.push({ kind: 'circle', cx: CENTER + UNIT_R, cy: CENTER, r: 6, weight: 4500, margin: 3 });
+    }
+
+    // 2. Axis arrowheads & variable labels (x, -x, y, -y)
+    obstacles.push(
+      {
+        kind: 'rect',
+        rect: { x: CENTER + axisExtent - 10, y: CENTER - 11, width: 34, height: 22 },
+        weight: 6500,
+        padding: 3,
+      },
+      {
+        kind: 'rect',
+        rect: { x: CENTER - axisExtent - 28, y: CENTER - 11, width: 38, height: 22 },
+        weight: 6500,
+        padding: 3,
+      },
+      {
+        kind: 'rect',
+        rect: { x: CENTER - 12, y: CENTER - axisExtent - 25, width: 24, height: 35 },
+        weight: 6500,
+        padding: 3,
+      },
+      {
+        kind: 'rect',
+        rect: { x: CENTER - 14, y: CENTER + axisExtent - 10, width: 28, height: 36 },
+        weight: 6500,
+        padding: 3,
+      }
+    );
+
+    // 3. Visible coordinate tick numeric labels & origin 0
+    if (settings.showAxisNumbers) {
+      for (const t of ALL_TICKS) {
+        if (t === 0) continue;
+        const isMajor = COMPACT_TICKS.has(t);
+        if (isCompact && !isMajor) continue;
+        const label = formatTickLabel(t);
+        const fs = isMajor ? 11.5 : 9;
+        const w = estimateSvgTextWidth(label, fs, true) + 4;
+        const h = isMajor ? 14 : 11;
+        const tx = toSvgX(t);
+        const ty = toSvgY(t);
+        const xTextY = CENTER + (isMajor ? 15 : 13.5);
+        const yTextX = CENTER - (isMajor ? 11 : 10);
+        const weight = isMajor ? 2400 : 1200;
+
+        obstacles.push({
+          kind: 'rect',
+          rect: rectFromCenter(tx, xTextY, w, h),
+          weight,
+          padding: 2.5,
+        });
+        obstacles.push({
+          kind: 'rect',
+          rect: { x: yTextX - w, y: ty - h / 2, width: w, height: h },
+          weight,
+          padding: 2.5,
+        });
+      }
+      // Origin "0"
+      obstacles.push({
+        kind: 'rect',
+        rect: { x: CENTER - 20, y: CENTER + 6, width: 14, height: 14 },
+        weight: 2200,
+        padding: 2.5,
+      });
+    }
+
+    // 4. Right angle square at Q
+    if (canShowRightAngle) {
+      const rx1 = Math.min(qx, qx + raDirX * raSize);
+      const ry1 = Math.min(qy, qy + raDirY * raSize);
+      obstacles.push({
+        kind: 'rect',
+        rect: { x: rx1, y: ry1, width: raSize, height: raSize },
+        weight: 2000,
+        padding: 2,
+      });
+    }
+
+    // 5. Geometric segments (triangle sides / radius) — strong enough that badges step clear of legs
+    if (hasTriangle) {
+      obstacles.push(
+        { kind: 'segment', segment: { x1: CENTER, y1: CENTER, x2: qx, y2: qy }, weight: 950, margin: 4 },
+        { kind: 'segment', segment: { x1: qx, y1: qy, x2: px, y2: py }, weight: 950, margin: 4 },
+        { kind: 'segment', segment: { x1: CENTER, y1: CENTER, x2: px, y2: py }, weight: 900, margin: 4 }
+      );
+    } else {
+      obstacles.push({
+        kind: 'segment',
+        segment: { x1: CENTER, y1: CENTER, x2: px, y2: py },
+        weight: 900,
+        margin: 4,
+      });
+    }
+
+    if (showRefTri) {
+      obstacles.push(
+        { kind: 'segment', segment: { x1: CENTER, y1: CENTER, x2: refX, y2: refY }, weight: 180, margin: 2 },
+        { kind: 'segment', segment: { x1: refX, y1: CENTER, x2: refX, y2: refY }, weight: 180, margin: 2 }
+      );
+    }
+
+    // 6. Arc stroke sample points so labels avoid sitting right on angle arcs or highlighted teal arc
+    const pushArcSamples = (
+      radius: number,
+      startD: number,
+      endD: number,
+      stepD: number,
+      weight: number,
+      sampleR = 2.5
+    ) => {
+      const span = Math.max(0, endD - startD);
+      if (span <= 0) return;
+      const steps = Math.max(2, Math.ceil(span / stepD));
+      for (let i = 1; i < steps; i++) {
+        const d = startD + (span * i) / steps;
+        const rRad = (d * Math.PI) / 180;
+        obstacles.push({
+          kind: 'circle',
+          cx: CENTER + radius * Math.cos(rRad),
+          cy: CENTER - radius * Math.sin(rRad),
+          r: sampleR,
+          weight,
+          margin: 2.5,
+        });
+      }
+    };
+
+    if (mainArcPath && state.angleDeg > 0) {
+      pushArcSamples(mainArcR, 0, Math.min(360, state.angleDeg), 15, 320, 2.5);
+    }
+    if (refArcPath && refEndDeg > refStartDeg) {
+      pushArcSamples(refArcR, refStartDeg, refEndDeg, 14, 320, 2.5);
+    }
+    if (settings.showArcLength && state.angleDeg > 0) {
+      pushArcSamples(UNIT_R, 0, Math.min(360, state.angleDeg), 8, 1250, 3.8);
+    }
+
+    // Build prioritized annotation specifications
+    const specs: AnnotationSpec[] = [];
+    const signX = state.x >= 0 ? 1 : -1;
+    const signY = state.y >= 0 ? 1 : -1; // Math y sign (+1 = upper half / SVG y < CENTER)
+    const oppSvgY = state.y >= 0 ? 1 : -1; // SVG y direction AWAY from triangle interior
+
+    // --- Annotation 1: Point P label (Highest priority: 100) ---
+    {
+      const pCandidates: CandidateSpec[] = [
+        {
+          key: 'out-radial',
+          cx: CENTER + (UNIT_R + 22) * Math.cos(state.angleRad),
+          cy: CENTER - (UNIT_R + 22) * Math.sin(state.angleRad),
+          preferredPenalty: 0,
+        },
+        {
+          key: 'out-ccw-10',
+          cx: CENTER + (UNIT_R + 22) * Math.cos(state.angleRad + 0.17),
+          cy: CENTER - (UNIT_R + 22) * Math.sin(state.angleRad + 0.17),
+          preferredPenalty: 5,
+        },
+        {
+          key: 'out-cw-10',
+          cx: CENTER + (UNIT_R + 22) * Math.cos(state.angleRad - 0.17),
+          cy: CENTER - (UNIT_R + 22) * Math.sin(state.angleRad - 0.17),
+          preferredPenalty: 5,
+        },
+        {
+          key: 'out-ccw-18',
+          cx: CENTER + (UNIT_R + 24) * Math.cos(state.angleRad + 0.31),
+          cy: CENTER - (UNIT_R + 24) * Math.sin(state.angleRad + 0.31),
+          preferredPenalty: 10,
+        },
+        {
+          key: 'out-cw-18',
+          cx: CENTER + (UNIT_R + 24) * Math.cos(state.angleRad - 0.31),
+          cy: CENTER - (UNIT_R + 24) * Math.sin(state.angleRad - 0.31),
+          preferredPenalty: 10,
+        },
+        {
+          key: 'in-ccw',
+          cx: CENTER + (UNIT_R - 20) * Math.cos(state.angleRad + 0.16),
+          cy: CENTER - (UNIT_R - 20) * Math.sin(state.angleRad + 0.16),
+          preferredPenalty: 16,
+        },
+        {
+          key: 'in-cw',
+          cx: CENTER + (UNIT_R - 20) * Math.cos(state.angleRad - 0.16),
+          cy: CENTER - (UNIT_R - 20) * Math.sin(state.angleRad - 0.16),
+          preferredPenalty: 16,
+        },
+      ];
+      specs.push({
+        id: 'P',
+        priority: 100,
+        width: 18,
+        height: 18,
+        anchor: { x: px, y: py },
+        candidates: pCandidates,
+        allowLeaderLine: false,
+      });
+    }
+
+    // --- Annotation 2: Active & secondary side badges (y = sin θ, x = cos θ) ---
+    if (hasTriangle && settings.showSideNames) {
+      const yMid = (CENTER + py) / 2;
+      const xMid = (CENTER + qx) / 2;
+      const sideXPx = state.sideX * UNIT_R;
+      const sideYPx = state.sideY * UNIT_R;
+      const yHalfW = yBadgeMetrics.width / 2;
+      const yHalfH = yBadgeMetrics.height / 2;
+      const xHalfW = xBadgeMetrics.width / 2;
+      const xHalfH = xBadgeMetrics.height / 2;
+
+      const yPriority = mode === 'sin' || mode === 'tan' ? 94 : 76;
+      const xPriority = mode === 'cos' || mode === 'tan' ? 94 : 76;
+
+      const yCandidates: CandidateSpec[] = [
+        {
+          key: 'outside-mid',
+          cx: qx + signX * (yHalfW + 14),
+          cy: yMid,
+          preferredPenalty: sideYPx < 34 ? 12 : 0,
+        },
+        {
+          key: 'outside-shift-up',
+          cx: qx + signX * (yHalfW + 14),
+          cy: yMid - 20,
+          preferredPenalty: 6,
+        },
+        {
+          key: 'outside-shift-down',
+          cx: qx + signX * (yHalfW + 14),
+          cy: yMid + 20,
+          preferredPenalty: 6,
+        },
+        {
+          key: 'inside-mid',
+          cx: qx - signX * (yHalfW + 14),
+          cy: yMid,
+          preferredPenalty: sideXPx > yBadgeMetrics.width + 26 ? 9 : 26,
+        },
+        {
+          key: 'outside-away-axis',
+          cx: qx + signX * (yHalfW + 16),
+          cy: CENTER - signY * Math.max(40, sideYPx * 0.5 + yHalfH + 14),
+          preferredPenalty: 14,
+          needsLeader: sideYPx < 44,
+        },
+        {
+          key: 'inward-above-p',
+          cx: qx - signX * (yHalfW + 10),
+          cy: py - signY * (yHalfH + 22),
+          preferredPenalty: 16,
+          needsLeader: true,
+        },
+        {
+          key: 'opposite-axis-side',
+          cx: qx - signX * 14,
+          cy: CENTER + oppSvgY * (yHalfH + 34),
+          preferredPenalty: 22,
+          needsLeader: true,
+        },
+        {
+          key: 'far-out-away',
+          cx: qx + signX * (yHalfW + 26),
+          cy: CENTER - signY * Math.max(58, sideYPx + 22),
+          preferredPenalty: 24,
+          needsLeader: true,
+        },
+      ];
+
+      specs.push({
+        id: 'side-y',
+        priority: yPriority,
+        width: yBadgeMetrics.width,
+        height: yBadgeMetrics.height,
+        anchor: { x: qx, y: yMid },
+        candidates: yCandidates,
+        allowLeaderLine: true,
+        leaderThreshold: 22,
+      });
+
+      const xCandidates: CandidateSpec[] = [
+        // When y >= 0, oppSvgY = +1 (below x-axis); place below tick numbers (CENTER + 15) at CENTER + 37
+        // When y < 0, oppSvgY = -1 (above x-axis); no x-tick numbers above axis so CENTER - 24 is clean
+        {
+          key: 'opp-mid',
+          cx: xMid,
+          cy: CENTER + oppSvgY * (oppSvgY > 0 ? xHalfH + 26 : xHalfH + 14),
+          preferredPenalty: sideXPx < 48 ? 10 : 0,
+        },
+        {
+          key: 'opp-mid-far',
+          cx: xMid,
+          cy: CENTER + oppSvgY * (xHalfH + 38),
+          preferredPenalty: 7,
+        },
+        {
+          key: 'opp-shift-out',
+          cx: CENTER + signX * Math.max(xHalfW + 28, sideXPx * 0.65),
+          cy: CENTER + oppSvgY * (oppSvgY > 0 ? xHalfH + 28 : xHalfH + 16),
+          preferredPenalty: 11,
+          needsLeader: sideXPx < 46,
+        },
+        {
+          key: 'opp-shift-far-out',
+          cx: CENTER + signX * Math.max(xHalfW + 46, sideXPx + 18),
+          cy: CENTER + oppSvgY * (xHalfH + 38),
+          preferredPenalty: 16,
+          needsLeader: true,
+        },
+        {
+          key: 'opp-other-half',
+          cx: CENTER - signX * (xHalfW + 30),
+          cy: CENTER + oppSvgY * (oppSvgY > 0 ? xHalfH + 28 : xHalfH + 16),
+          preferredPenalty: 20,
+          needsLeader: true,
+        },
+        {
+          key: 'same-side-mid',
+          cx: xMid,
+          cy: CENTER - oppSvgY * (xHalfH + 18),
+          preferredPenalty: sideYPx > 76 ? 12 : 34,
+        },
+      ];
+
+      specs.push({
+        id: 'side-x',
+        priority: xPriority,
+        width: xBadgeMetrics.width,
+        height: xBadgeMetrics.height,
+        anchor: { x: xMid, y: CENTER },
+        candidates: xCandidates,
+        allowLeaderLine: true,
+        leaderThreshold: 28,
+      });
+    }
+
+    // --- Annotation 3: Angle labels (combined θ = α in Q1, or separate θ and α) ---
+    if (combineQ1AngleLabel) {
+      const midRad = (mainMidDeg * Math.PI) / 180;
+      const smallWedge = state.angleDeg < 22;
+      const anchorPt = {
+        x: CENTER + refArcR * Math.cos(midRad),
+        y: CENTER - refArcR * Math.sin(midRad),
+      };
+      const combW = 48;
+      const combH = 21;
+      const combCandidates: CandidateSpec[] = [
+        {
+          key: 'bisector-out',
+          cx: CENTER + (refArcR + 26) * Math.cos(midRad),
+          cy: CENTER - (refArcR + 26) * Math.sin(midRad),
+          preferredPenalty: smallWedge ? 16 : 0,
+        },
+        {
+          key: 'bisector-far',
+          cx: CENTER + (refArcR + 46) * Math.cos(midRad),
+          cy: CENTER - (refArcR + 46) * Math.sin(midRad),
+          preferredPenalty: smallWedge ? 10 : 8,
+          needsLeader: smallWedge,
+        },
+        {
+          key: 'above-wedge',
+          cx: CENTER + 76,
+          cy: CENTER - Math.max(40, 76 * Math.sin(state.angleRad) + 22),
+          preferredPenalty: smallWedge ? 4 : 18,
+          needsLeader: true,
+        },
+        {
+          key: 'below-axis',
+          cx: CENTER + 74,
+          cy: CENTER + 44,
+          preferredPenalty: 22,
+          needsLeader: true,
+        },
+      ];
+      specs.push({
+        id: 'angle-theta-alpha',
+        priority: 88,
+        width: combW,
+        height: combH,
+        anchor: anchorPt,
+        candidates: combCandidates,
+        allowLeaderLine: true,
+        leaderThreshold: 26,
+      });
+    } else {
+      if (mainArcPath && state.angleDeg >= 4) {
+        const midRad = (mainMidDeg * Math.PI) / 180;
+        const smallAngle = state.angleDeg < 18;
+        const anchorPt = {
+          x: CENTER + mainArcR * Math.cos(midRad),
+          y: CENTER - mainArcR * Math.sin(midRad),
+        };
+        const thetaCandidates: CandidateSpec[] = [
+          {
+            key: 'mid-near',
+            cx: CENTER + (mainArcR + 15) * Math.cos(midRad),
+            cy: CENTER - (mainArcR + 15) * Math.sin(midRad),
+            preferredPenalty: smallAngle ? 14 : 0,
+          },
+          {
+            key: 'mid-far',
+            cx: CENTER + (mainArcR + 28) * Math.cos(midRad),
+            cy: CENTER - (mainArcR + 28) * Math.sin(midRad),
+            preferredPenalty: 7,
+          },
+          {
+            key: 'shift-ccw',
+            cx: CENTER + (mainArcR + 18) * Math.cos(midRad + 0.34),
+            cy: CENTER - (mainArcR + 18) * Math.sin(midRad + 0.34),
+            preferredPenalty: 9,
+          },
+          {
+            key: 'shift-cw',
+            cx: CENTER + (mainArcR + 18) * Math.cos(midRad - 0.34),
+            cy: CENTER - (mainArcR + 18) * Math.sin(midRad - 0.34),
+            preferredPenalty: 9,
+          },
+          {
+            key: 'above-wedge',
+            cx: CENTER + 58,
+            cy: CENTER - 34,
+            preferredPenalty: smallAngle ? 4 : 20,
+            needsLeader: true,
+          },
+          {
+            key: 'in-q2',
+            cx: CENTER - 44,
+            cy: CENTER - 42,
+            preferredPenalty: 24,
+            needsLeader: true,
+          },
+        ];
+        specs.push({
+          id: 'angle-theta',
+          priority: 88,
+          width: 22,
+          height: 20,
+          anchor: anchorPt,
+          candidates: thetaCandidates,
+          allowLeaderLine: true,
+          leaderThreshold: 22,
+        });
+      }
+
+      if (refArcPath && state.referenceAngleDeg >= 4) {
+        const refRad = (refMidDeg * Math.PI) / 180;
+        const smallRef = state.referenceAngleDeg < 18;
+        const anchorPt = {
+          x: CENTER + refArcR * Math.cos(refRad),
+          y: CENTER - refArcR * Math.sin(refRad),
+        };
+        const alphaCandidates: CandidateSpec[] = [
+          {
+            key: 'mid-near',
+            cx: CENTER + (refArcR + 15) * Math.cos(refRad),
+            cy: CENTER - (refArcR + 15) * Math.sin(refRad),
+            preferredPenalty: smallRef ? 14 : 0,
+          },
+          {
+            key: 'mid-far',
+            cx: CENTER + (refArcR + 28) * Math.cos(refRad),
+            cy: CENTER - (refArcR + 28) * Math.sin(refRad),
+            preferredPenalty: 7,
+          },
+          {
+            key: 'shift-ccw',
+            cx: CENTER + (refArcR + 18) * Math.cos(refRad + 0.25),
+            cy: CENTER - (refArcR + 18) * Math.sin(refRad + 0.25),
+            preferredPenalty: 10,
+          },
+          {
+            key: 'shift-cw',
+            cx: CENTER + (refArcR + 18) * Math.cos(refRad - 0.25),
+            cy: CENTER - (refArcR + 18) * Math.sin(refRad - 0.25),
+            preferredPenalty: 10,
+          },
+          {
+            key: 'leader-out',
+            cx: CENTER + signX * 82,
+            cy: CENTER - signY * 36,
+            preferredPenalty: smallRef ? 5 : 22,
+            needsLeader: true,
+          },
+        ];
+        specs.push({
+          id: 'angle-alpha',
+          priority: 84,
+          width: 22,
+          height: 20,
+          anchor: anchorPt,
+          candidates: alphaCandidates,
+          allowLeaderLine: true,
+          leaderThreshold: 22,
+        });
+      }
+    }
+
+    // --- Annotation 4: Arc length badge s (Priority 86) ---
+    if (settings.showArcLength) {
+      const arcAnchorDeg =
+        state.angleDeg === 0 ? 14 : state.angleDeg === 360 ? 45 : state.angleDeg / 2;
+      const arcAnchorRad = (arcAnchorDeg * Math.PI) / 180;
+      const anchorPt = {
+        x: CENTER + UNIT_R * Math.cos(arcAnchorRad),
+        y: CENTER - UNIT_R * Math.sin(arcAnchorRad),
+      };
+
+      const offsetsDeg = [0, 14, -14, 28, -28, 44, -44, 62, -62];
+      const sCandidates: CandidateSpec[] = [];
+
+      for (const delta of offsetsDeg) {
+        const candDeg = arcAnchorDeg + delta;
+        const candRad = (candDeg * Math.PI) / 180;
+        // True directional box clearance so wide badges float cleanly outside the teal arc without straddling it
+        const dirHalf =
+          Math.abs(Math.cos(candRad)) * (sBadgeMetrics.width / 2) +
+          Math.abs(Math.sin(candRad)) * (sBadgeMetrics.height / 2);
+        const candOutR = UNIT_R + dirHalf + 9;
+        const clampedArcDeg =
+          state.angleDeg > 4
+            ? Math.max(2, Math.min(state.angleDeg - 2, candDeg))
+            : 0;
+        const leaderPt = {
+          x: CENTER + UNIT_R * Math.cos((clampedArcDeg * Math.PI) / 180),
+          y: CENTER - UNIT_R * Math.sin((clampedArcDeg * Math.PI) / 180),
+        };
+        sCandidates.push({
+          key: `arc-out-${delta}`,
+          cx: CENTER + candOutR * Math.cos(candRad),
+          cy: CENTER - candOutR * Math.sin(candRad),
+          preferredPenalty: Math.abs(delta) * 0.45,
+          needsLeader: Math.abs(delta) > 20 || state.angleDeg < 24,
+          leaderAnchor: leaderPt,
+        });
+      }
+
+      // Add inside-circle arc candidates for crowded outer corners
+      for (const delta of [0, 18, -18]) {
+        const candDeg = arcAnchorDeg + delta;
+        const candRad = (candDeg * Math.PI) / 180;
+        const dirHalf =
+          Math.abs(Math.cos(candRad)) * (sBadgeMetrics.width / 2) +
+          Math.abs(Math.sin(candRad)) * (sBadgeMetrics.height / 2);
+        const candInR = UNIT_R - dirHalf - 10;
+        sCandidates.push({
+          key: `arc-in-${delta}`,
+          cx: CENTER + candInR * Math.cos(candRad),
+          cy: CENTER - candInR * Math.sin(candRad),
+          preferredPenalty: 28 + Math.abs(delta) * 0.5,
+          needsLeader: state.angleDeg < 24,
+          leaderAnchor: anchorPt,
+        });
+      }
+
+      specs.push({
+        id: 'arc-s',
+        priority: 86,
+        width: sBadgeMetrics.width,
+        height: sBadgeMetrics.height,
+        anchor: anchorPt,
+        candidates: sCandidates,
+        allowLeaderLine: true,
+        leaderThreshold: 32,
+      });
+    }
+
+    // --- Annotation 5: Radius badge r = 1 (Priority 68) ---
+    if (settings.showSideNames) {
+      const rW = 44;
+      const rH = 20;
+      const hypMid = { x: (CENTER + px) / 2, y: (CENTER + py) / 2 };
+      const rCandidates: CandidateSpec[] = [];
+
+      if (hasTriangle) {
+        // Unit perpendicular to radius OP in SVG space
+        const ux = Math.cos(state.angleRad);
+        const uy = -Math.sin(state.angleRad);
+        const nx = -uy;
+        const ny = ux;
+        // Choose outer side of hypotenuse (away from triangle interior) so r = 1 never crams into narrow wedges
+        const outerSide = state.quadrant === 'I' || state.quadrant === 'III' ? -1 : 1;
+
+        const fracs = [0.54, 0.42, 0.66, 0.30];
+        const offsets = [
+          22 * outerSide,
+          34 * outerSide,
+          46 * outerSide,
+          -22 * outerSide,
+          -34 * outerSide,
+        ];
+
+        for (let oi = 0; oi < offsets.length; oi++) {
+          const off = offsets[oi];
+          const isInner = oi >= 3;
+          for (let fi = 0; fi < fracs.length; fi++) {
+            const f = fracs[fi];
+            const bx = CENTER + (px - CENTER) * f;
+            const by = CENTER + (py - CENTER) * f;
+            rCandidates.push({
+              key: `r-f${fi}-o${oi}`,
+              cx: bx + nx * off,
+              cy: by + ny * off,
+              preferredPenalty: (isInner ? 18 : 0) + oi * 4 + fi * 3,
+              needsLeader: Math.abs(off) >= 34,
+              leaderAnchor: { x: bx, y: by },
+            });
+          }
+        }
+      } else {
+        // Degenerate axis state (0°, 90°, 180°, 270°, 360°)
+        if (state.y === 0) {
+          rCandidates.push(
+            { key: 'axis-above', cx: hypMid.x, cy: CENTER - 22, preferredPenalty: 0 },
+            { key: 'axis-below', cx: hypMid.x, cy: CENTER + 38, preferredPenalty: 8 },
+            { key: 'axis-above-far', cx: CENTER + signX * 116, cy: CENTER - 24, preferredPenalty: 12 }
+          );
+        } else {
+          rCandidates.push(
+            { key: 'axis-right', cx: CENTER + 32, cy: hypMid.y, preferredPenalty: 0 },
+            { key: 'axis-left', cx: CENTER - 44, cy: hypMid.y, preferredPenalty: 8 },
+            { key: 'axis-right-far', cx: CENTER + 34, cy: CENTER - signY * 116, preferredPenalty: 12 }
+          );
+        }
+      }
+
+      specs.push({
+        id: 'radius-r',
+        priority: 68,
+        width: rW,
+        height: rH,
+        anchor: hypMid,
+        candidates: rCandidates,
+        allowLeaderLine: true,
+        leaderThreshold: 26,
+      });
+    }
+
+    // --- Annotation 6: Point Q label (Priority 62) ---
+    if (hasTriangle) {
+      const qCandidates: CandidateSpec[] = [
+        { key: 'out-above', cx: qx + signX * 12, cy: qy - 12, preferredPenalty: 0 },
+        { key: 'out-below', cx: qx + signX * 12, cy: qy + 13, preferredPenalty: 3 },
+        { key: 'in-opp', cx: qx - signX * 12, cy: qy + oppSvgY * 13, preferredPenalty: 6 },
+        { key: 'in-same', cx: qx - signX * 14, cy: qy - oppSvgY * 14, preferredPenalty: 10 },
+        { key: 'above-center', cx: qx, cy: qy - 16, preferredPenalty: 12 },
+        { key: 'below-center', cx: qx, cy: qy + 16, preferredPenalty: 12 },
+      ];
+      specs.push({
+        id: 'Q',
+        priority: 62,
+        width: 17,
+        height: 17,
+        anchor: { x: qx, y: qy },
+        candidates: qCandidates,
+        allowLeaderLine: false,
+      });
+    }
+
+    // --- Annotation 7: Reference Point P₁ label (Priority 58) ---
+    if (showRefTri) {
+      const refRad = (state.referenceAngleDeg * Math.PI) / 180;
+      const p1Candidates: CandidateSpec[] = [
+        {
+          key: 'p1-out',
+          cx: CENTER + (UNIT_R + 20) * Math.cos(refRad),
+          cy: CENTER - (UNIT_R + 20) * Math.sin(refRad),
+          preferredPenalty: 0,
+        },
+        { key: 'p1-ur', cx: refX + 16, cy: refY - 12, preferredPenalty: 3 },
+        { key: 'p1-lr', cx: refX + 16, cy: refY + 12, preferredPenalty: 5 },
+        { key: 'p1-ul', cx: refX - 16, cy: refY - 12, preferredPenalty: 6 },
+        {
+          key: 'p1-in',
+          cx: CENTER + (UNIT_R - 20) * Math.cos(refRad),
+          cy: CENTER - (UNIT_R - 20) * Math.sin(refRad),
+          preferredPenalty: 10,
+        },
+      ];
+      specs.push({
+        id: 'P1',
+        priority: 58,
+        width: 22,
+        height: 18,
+        anchor: { x: refX, y: refY },
+        candidates: p1Candidates,
+        allowLeaderLine: false,
+      });
+    }
+
+    const solved = solveAnnotationLayout(specs, obstacles, bounds, {
+      padding: 4.5,
+      prevPlacements: prevPlacementsRef.current,
+      hysteresisBonus: 16,
+      boundMargin: 6,
+      enableFallbackSearch: true,
+    });
+
+    const nextPrev = new Map<string, string>();
+    solved.forEach((val, key) => nextPrev.set(key, val.candidateKey));
+    prevPlacementsRef.current = nextPrev;
+
+    return solved;
+  }, [
+    px,
+    py,
+    qx,
+    qy,
+    refX,
+    refY,
+    hasTriangle,
+    canShowRightAngle,
+    raDirX,
+    raDirY,
+    raSize,
+    showRefTri,
+    settings.showAxisNumbers,
+    settings.showArcLength,
+    settings.showSideNames,
+    isCompact,
+    mainArcPath,
+    refArcPath,
+    refStartDeg,
+    refEndDeg,
+    mainMidDeg,
+    refMidDeg,
+    combineQ1AngleLabel,
+    state.angleDeg,
+    state.angleRad,
+    state.referenceAngleDeg,
+    state.quadrant,
+    state.x,
+    state.y,
+    state.sideX,
+    state.sideY,
+    mode,
+    xBadgeMetrics,
+    yBadgeMetrics,
+    sBadgeMetrics,
+    axisExtent,
+  ]);
+
+  const placedP = placedAnnotations.get('P');
+  const placedX = placedAnnotations.get('side-x');
+  const placedY = placedAnnotations.get('side-y');
+  const placedR = placedAnnotations.get('radius-r');
+  const placedS = placedAnnotations.get('arc-s');
+  const placedQ = placedAnnotations.get('Q');
+  const placedP1 = placedAnnotations.get('P1');
+  const placedThetaAlpha = placedAnnotations.get('angle-theta-alpha');
+  const placedTheta = placedAnnotations.get('angle-theta');
+  const placedAlpha = placedAnnotations.get('angle-alpha');
 
   return (
     <div
@@ -654,17 +1394,35 @@ export function UnitCircleCanvas({
                 stroke={colors.pointRing}
                 strokeWidth={1.5}
               />
-              {/* Arc length label s */}
-              <SvgRadianBadge
-                value={state.angleRadSymbolic}
-                cx={arcBadgeX}
-                cy={arcBadgeY}
-                fill={colors.arc}
-                prefix="s = "
-                fontSize={11.5}
-                bgFill={colors.badgeBg}
-                bgStroke={colors.arc}
-              />
+              {/* Arc length label s (collision-aware with optional leader line) */}
+              {placedS && (
+                <>
+                  {placedS.needsLeader && (
+                    <line
+                      x1={placedS.leaderFrom.x}
+                      y1={placedS.leaderFrom.y}
+                      x2={placedS.leaderTo.x}
+                      y2={placedS.leaderTo.y}
+                      stroke={colors.arc}
+                      strokeWidth={1}
+                      strokeDasharray="2.5 2"
+                      opacity={0.78}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
+                  <SvgRadianBadge
+                    value={state.angleRadSymbolic}
+                    cx={placedS.cx}
+                    cy={placedS.cy}
+                    fill={colors.arc}
+                    prefix="s = "
+                    fontSize={11.5}
+                    bgFill={colors.badgeBg}
+                    bgStroke={colors.arc}
+                    dataAnnotationId="uc-arc-s"
+                  />
+                </>
+              )}
             </g>
           )}
 
@@ -758,36 +1516,115 @@ export function UnitCircleCanvas({
                 strokeWidth={1.5}
                 opacity={0.9}
               />
-              <text
-                x={Math.min(VIEW_SIZE - 26, refX + 14)}
-                y={Math.max(20, refY - 11)}
-                textAnchor="start"
-                dominantBaseline="central"
-                fontFamily="var(--font-math)"
-                fontStyle="italic"
-                fontWeight={600}
-                fontSize={12.5}
-                fill={colors.alpha}
-              >
-                P₁
-              </text>
+              {placedP1 && (
+                <g data-annotation-id="uc-P1" style={{ pointerEvents: 'none' }}>
+                  <text
+                    x={placedP1.cx}
+                    y={placedP1.cy}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="var(--font-math)"
+                    fontStyle="italic"
+                    fontWeight={600}
+                    fontSize={12.5}
+                    fill={colors.alpha}
+                  >
+                    P₁
+                  </text>
+                </g>
+              )}
             </g>
           )}
 
           {/* Angle Arcs: Main Angle θ (Purple) & Reference Angle α (Amber) */}
           {mainArcPath && (
-            <g>
-              <path
-                d={mainArcPath}
-                fill="none"
-                stroke={colors.theta}
-                strokeWidth={2.2}
-                strokeLinecap="round"
-              />
-              {state.angleDeg >= 12 && (
+            <path
+              d={mainArcPath}
+              fill="none"
+              stroke={colors.theta}
+              strokeWidth={2.2}
+              strokeLinecap="round"
+            />
+          )}
+
+          {refArcPath && (
+            <path
+              d={refArcPath}
+              fill="none"
+              stroke={colors.alpha}
+              strokeWidth={2}
+              strokeDasharray={state.quadrant === 'I' ? '4 2.5' : undefined}
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* Combined Q1 Angle Label θ = α or Separate Collision-Aware θ / α Labels */}
+          {placedThetaAlpha && (
+            <g style={{ pointerEvents: 'none' }}>
+              {placedThetaAlpha.needsLeader && (
+                <line
+                  x1={placedThetaAlpha.leaderFrom.x}
+                  y1={placedThetaAlpha.leaderFrom.y}
+                  x2={placedThetaAlpha.leaderTo.x}
+                  y2={placedThetaAlpha.leaderTo.y}
+                  stroke={colors.theta}
+                  strokeWidth={1}
+                  strokeDasharray="2 2"
+                  opacity={0.75}
+                />
+              )}
+              <g data-annotation-id="uc-theta-alpha">
+                <rect
+                  x={placedThetaAlpha.cx - 24}
+                  y={placedThetaAlpha.cy - 10.5}
+                  width={48}
+                  height={21}
+                  rx={5}
+                  fill={colors.badgeBg}
+                  stroke={colors.badgeStroke}
+                  strokeWidth={0.85}
+                />
                 <text
-                  x={mainLabelX}
-                  y={mainLabelY}
+                  x={placedThetaAlpha.cx}
+                  y={placedThetaAlpha.cy}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily="var(--font-math)"
+                  fontWeight={700}
+                  fontSize={12.5}
+                >
+                  <tspan fontStyle="italic" fill={colors.theta}>
+                    θ
+                  </tspan>
+                  <tspan fill={colors.axisText} fontWeight={500}>
+                    {' = '}
+                  </tspan>
+                  <tspan fontStyle="italic" fill={colors.alpha}>
+                    α
+                  </tspan>
+                </text>
+              </g>
+            </g>
+          )}
+
+          {!placedThetaAlpha && placedTheta && (
+            <g style={{ pointerEvents: 'none' }}>
+              {placedTheta.needsLeader && (
+                <line
+                  x1={placedTheta.leaderFrom.x}
+                  y1={placedTheta.leaderFrom.y}
+                  x2={placedTheta.leaderTo.x}
+                  y2={placedTheta.leaderTo.y}
+                  stroke={colors.theta}
+                  strokeWidth={1}
+                  strokeDasharray="2 2"
+                  opacity={0.75}
+                />
+              )}
+              <g data-annotation-id="uc-theta">
+                <text
+                  x={placedTheta.cx}
+                  y={placedTheta.cy}
                   textAnchor="middle"
                   dominantBaseline="central"
                   fontFamily="var(--font-math)"
@@ -798,24 +1635,28 @@ export function UnitCircleCanvas({
                 >
                   θ
                 </text>
-              )}
+              </g>
             </g>
           )}
 
-          {refArcPath && (
-            <g>
-              <path
-                d={refArcPath}
-                fill="none"
-                stroke={colors.alpha}
-                strokeWidth={2}
-                strokeDasharray={state.quadrant === 'I' ? '4 2.5' : undefined}
-                strokeLinecap="round"
-              />
-              {state.referenceAngleDeg >= 12 && (
+          {!placedThetaAlpha && placedAlpha && (
+            <g style={{ pointerEvents: 'none' }}>
+              {placedAlpha.needsLeader && (
+                <line
+                  x1={placedAlpha.leaderFrom.x}
+                  y1={placedAlpha.leaderFrom.y}
+                  x2={placedAlpha.leaderTo.x}
+                  y2={placedAlpha.leaderTo.y}
+                  stroke={colors.alpha}
+                  strokeWidth={1}
+                  strokeDasharray="2 2"
+                  opacity={0.75}
+                />
+              )}
+              <g data-annotation-id="uc-alpha">
                 <text
-                  x={refLabelX}
-                  y={refLabelY}
+                  x={placedAlpha.cx}
+                  y={placedAlpha.cy}
                   textAnchor="middle"
                   dominantBaseline="central"
                   fontFamily="var(--font-math)"
@@ -826,7 +1667,7 @@ export function UnitCircleCanvas({
                 >
                   α
                 </text>
-              )}
+              </g>
             </g>
           )}
 
@@ -885,102 +1726,134 @@ export function UnitCircleCanvas({
                 opacity={hypOpacity}
               />
 
-              {/* Point Q marker — label placed above x-axis outside vertical leg so it never collides with x-axis tick labels */}
+              {/* Point Q marker — collision-aware placement */}
               <circle cx={qx} cy={qy} r={3.4} fill={colors.cos} opacity={Math.max(0.5, cosOpacity)} />
-              <text
-                x={qx + (state.x >= 0 ? 11 : -11)}
-                y={qy - 11}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontFamily="var(--font-math)"
-                fontStyle="italic"
-                fontWeight={600}
-                fontSize={12}
-                fill={colors.axisText}
-              >
-                Q
-              </text>
+              {placedQ && (
+                <g data-annotation-id="uc-Q" style={{ pointerEvents: 'none' }}>
+                  <text
+                    x={placedQ.cx}
+                    y={placedQ.cy}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="var(--font-math)"
+                    fontStyle="italic"
+                    fontWeight={600}
+                    fontSize={12}
+                    fill={colors.axisText}
+                  >
+                    Q
+                  </text>
+                </g>
+              )}
 
-              {/* Side Labels with Adaptive Leader Lines */}
+              {/* Side Labels with Dynamic Collision-Aware Placement & Subtle Leader Lines */}
               {settings.showSideNames && (
                 <>
-                  {/* Horizontal side label (x = cos θ) */}
-                  {xLabelNeedsLeader && (
-                    <line
-                      x1={xLabelMidX}
-                      y1={CENTER + (state.y >= 0 ? 4 : -4)}
-                      x2={xLabelTargetX}
-                      y2={xLabelTargetY + (state.y >= 0 ? -15 : 15)}
-                      stroke={colors.cos}
-                      strokeWidth={1}
-                      strokeDasharray="2 2"
-                      opacity={cosOpacity * 0.85}
-                    />
+                  {/* Horizontal side label (x = cos θ / x ≈ ...) */}
+                  {placedX && (
+                    <>
+                      {placedX.needsLeader && (
+                        <line
+                          x1={placedX.leaderFrom.x}
+                          y1={placedX.leaderFrom.y}
+                          x2={placedX.leaderTo.x}
+                          y2={placedX.leaderTo.y}
+                          stroke={colors.cos}
+                          strokeWidth={1}
+                          strokeDasharray="2 2"
+                          opacity={Math.max(0.5, cosOpacity * 0.85)}
+                          style={{ pointerEvents: 'none' }}
+                        />
+                      )}
+                      <SvgSymbolicBadge
+                        value={state.cos}
+                        cx={placedX.cx}
+                        cy={placedX.cy}
+                        fill={colors.cos}
+                        prefix="x = "
+                        fontSize={11.5}
+                        showExact={settings.showExactValues}
+                        bgFill={colors.badgeBg}
+                        bgStroke={cosHighlighted ? colors.cos : colors.badgeStroke}
+                        opacity={Math.max(0.45, cosOpacity)}
+                        dataAnnotationId="uc-side-x"
+                      />
+                    </>
                   )}
-                  <SvgSymbolicBadge
-                    value={state.cos}
-                    cx={xLabelTargetX}
-                    cy={xLabelTargetY}
-                    fill={colors.cos}
-                    prefix="x = "
-                    fontSize={11.5}
-                    showExact={settings.showExactValues}
-                    bgFill={colors.badgeBg}
-                    bgStroke={cosHighlighted ? colors.cos : colors.badgeStroke}
-                    opacity={Math.max(0.45, cosOpacity)}
-                  />
 
-                  {/* Vertical side label (y = sin θ) */}
-                  {yLabelNeedsLeader && (
-                    <line
-                      x1={qx + yLabelOutDir * 3}
-                      y1={yLabelMidY}
-                      x2={yLabelTargetX - yLabelOutDir * 26}
-                      y2={yLabelTargetY}
-                      stroke={colors.sin}
-                      strokeWidth={1}
-                      strokeDasharray="2 2"
-                      opacity={sinOpacity * 0.85}
-                    />
+                  {/* Vertical side label (y = sin θ / y ≈ ...) */}
+                  {placedY && (
+                    <>
+                      {placedY.needsLeader && (
+                        <line
+                          x1={placedY.leaderFrom.x}
+                          y1={placedY.leaderFrom.y}
+                          x2={placedY.leaderTo.x}
+                          y2={placedY.leaderTo.y}
+                          stroke={colors.sin}
+                          strokeWidth={1}
+                          strokeDasharray="2 2"
+                          opacity={Math.max(0.5, sinOpacity * 0.85)}
+                          style={{ pointerEvents: 'none' }}
+                        />
+                      )}
+                      <SvgSymbolicBadge
+                        value={state.sin}
+                        cx={placedY.cx}
+                        cy={placedY.cy}
+                        fill={colors.sin}
+                        prefix="y = "
+                        fontSize={11.5}
+                        showExact={settings.showExactValues}
+                        bgFill={colors.badgeBg}
+                        bgStroke={sinHighlighted ? colors.sin : colors.badgeStroke}
+                        opacity={Math.max(0.45, sinOpacity)}
+                        dataAnnotationId="uc-side-y"
+                      />
+                    </>
                   )}
-                  <SvgSymbolicBadge
-                    value={state.sin}
-                    cx={yLabelTargetX}
-                    cy={yLabelTargetY}
-                    fill={colors.sin}
-                    prefix="y = "
-                    fontSize={11.5}
-                    showExact={settings.showExactValues}
-                    bgFill={colors.badgeBg}
-                    bgStroke={sinHighlighted ? colors.sin : colors.badgeStroke}
-                    opacity={Math.max(0.45, sinOpacity)}
-                  />
 
                   {/* Radius label (r = 1) */}
-                  <g opacity={Math.max(0.45, hypOpacity)} style={{ pointerEvents: 'none' }}>
-                    <rect
-                      x={rLabelX - 20}
-                      y={rLabelY - 10}
-                      width={40}
-                      height={20}
-                      rx={5}
-                      fill={colors.badgeBg}
-                      stroke={hypHighlighted ? colors.hyp : colors.badgeStroke}
-                      strokeWidth={0.9}
-                    />
-                    <text
-                      x={rLabelX}
-                      y={rLabelY}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontFamily="var(--font-math)"
-                      fontWeight={600}
-                      fontSize={11}
-                      fill={colors.hyp}
-                    >
-                      r = 1
-                    </text>
-                  </g>
+                  {placedR && (
+                    <g style={{ pointerEvents: 'none' }}>
+                      {placedR.needsLeader && (
+                        <line
+                          x1={placedR.leaderFrom.x}
+                          y1={placedR.leaderFrom.y}
+                          x2={placedR.leaderTo.x}
+                          y2={placedR.leaderTo.y}
+                          stroke={colors.hyp}
+                          strokeWidth={1}
+                          strokeDasharray="2 2"
+                          opacity={Math.max(0.45, hypOpacity * 0.8)}
+                        />
+                      )}
+                      <g opacity={Math.max(0.45, hypOpacity)} data-annotation-id="uc-radius-r">
+                        <rect
+                          x={placedR.cx - 22}
+                          y={placedR.cy - 10}
+                          width={44}
+                          height={20}
+                          rx={5}
+                          fill={colors.badgeBg}
+                          stroke={hypHighlighted ? colors.hyp : colors.badgeStroke}
+                          strokeWidth={0.9}
+                        />
+                        <text
+                          x={placedR.cx}
+                          y={placedR.cy}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontFamily="var(--font-math)"
+                          fontWeight={600}
+                          fontSize={11}
+                          fill={colors.hyp}
+                        >
+                          r = 1
+                        </text>
+                      </g>
+                    </g>
+                  )}
                 </>
               )}
             </g>
@@ -1004,11 +1877,11 @@ export function UnitCircleCanvas({
                 strokeWidth={4}
                 strokeLinecap="round"
               />
-              {settings.showSideNames && (
-                <g style={{ pointerEvents: 'none' }}>
+              {settings.showSideNames && placedR && (
+                <g style={{ pointerEvents: 'none' }} data-annotation-id="uc-radius-r">
                   <rect
-                    x={(CENTER + px) / 2 - 22 + (state.x === 0 ? 30 : 0)}
-                    y={(CENTER + py) / 2 - 10 + (state.y === 0 ? -20 : 0)}
+                    x={placedR.cx - 22}
+                    y={placedR.cy - 10}
                     width={44}
                     height={20}
                     rx={5}
@@ -1017,8 +1890,8 @@ export function UnitCircleCanvas({
                     strokeWidth={0.9}
                   />
                   <text
-                    x={(CENTER + px) / 2 + (state.x === 0 ? 30 : 0)}
-                    y={(CENTER + py) / 2 + (state.y === 0 ? -20 : 0)}
+                    x={placedR.cx}
+                    y={placedR.cy}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontFamily="var(--font-math)"
@@ -1052,45 +1925,59 @@ export function UnitCircleCanvas({
               stroke={colors.pointRing}
               strokeWidth={2.5}
             />
-            {/* Label P near the point */}
-            <text
-              x={pLabelX}
-              y={pLabelY}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontFamily="var(--font-math)"
-              fontStyle="italic"
-              fontWeight={700}
-              fontSize={14}
-              fill={colors.theta}
-              style={{ pointerEvents: 'none' }}
-            >
-              P
-            </text>
+            {/* Label P near the point (collision-aware) */}
+            {placedP && (
+              <g data-annotation-id="uc-P" style={{ pointerEvents: 'none' }}>
+                <text
+                  x={placedP.cx}
+                  y={placedP.cy}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily="var(--font-math)"
+                  fontStyle="italic"
+                  fontWeight={700}
+                  fontSize={14}
+                  fill={colors.theta}
+                >
+                  P
+                </text>
+              </g>
+            )}
           </g>
         </svg>
       </div>
 
-      {/* Optional Arc Length Formula Readout when "Tampilkan Panjang Busur" is enabled (fixed internal height across angles) */}
+      {/* Optional Arc Length Formula Readout when "Tampilkan Panjang Busur" is enabled (locked height across all angles) */}
       {settings.showArcLength && (
         <div
           data-testid="unit-circle-arc-info"
           className="px-3.5 py-2.5 border-t border-teal-200/70 dark:border-teal-800/60 bg-teal-50/50 dark:bg-teal-950/25 space-y-1.5 text-xs"
         >
-          <div className="min-h-[38px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="min-h-[78px] sm:min-h-[44px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-math text-sm text-slate-900 dark:text-slate-100">
               <span className="font-semibold text-teal-700 dark:text-teal-300">
                 <span className="italic">s</span> = <span className="italic text-blue-600 dark:text-blue-400">r</span>
                 <span className="italic text-violet-600 dark:text-violet-400">θ</span>
               </span>
-              <span className="text-slate-400">=</span>
-              <span>
-                1 · <RadianExpr value={state.angleRadSymbolic} size="xs" className="text-violet-700 dark:text-violet-300" />
+              <span className="text-slate-400">
+                {state.angleRadSymbolic.isExact ? '=' : '≈'}
               </span>
-              <span className="text-slate-400">=</span>
+              <span className="inline-flex items-center gap-1">
+                <span>1 ·</span>
+                <RadianExpr
+                  value={state.angleRadSymbolic}
+                  size="xs"
+                  showApproxPrefix={false}
+                  className="text-violet-700 dark:text-violet-300"
+                />
+              </span>
+              <span className="text-slate-400">
+                {state.angleRadSymbolic.isExact ? '=' : '≈'}
+              </span>
               <RadianExpr
                 value={state.angleRadSymbolic}
                 size="xs"
+                showApproxPrefix={false}
                 className="font-semibold text-teal-700 dark:text-teal-300"
               />
               {state.angleRadSymbolic.isExactPiMultiple && state.angleDeg > 0 && (
@@ -1114,17 +2001,23 @@ export function UnitCircleCanvas({
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-            Pada lingkaran satuan (<span className="font-math italic">r</span> = 1), panjang busur{' '}
-            <span className="font-math italic font-semibold text-teal-700 dark:text-teal-300">s</span> sama persis
-            dengan besar sudut <span className="font-math italic">θ</span> dalam radian (
-            <span className="font-math italic">s = θ</span>).
-            {state.angleDeg === 360
-              ? ' Pada 2π (360°), busur telah menempuh satu keliling penuh 2π ≈ 6.2832.'
-              : state.angleDeg === 0
-                ? ' Pada 0 rad (0°), belum ada busur yang ditempuh (s = 0).'
-                : ''}
-          </p>
+          <div className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+            <p>
+              Pada lingkaran satuan (<span className="font-math italic">r</span> = 1), panjang busur{' '}
+              <span className="font-math italic font-semibold text-teal-700 dark:text-teal-300">s</span> sama persis
+              dengan besar sudut <span className="font-math italic">θ</span> dalam radian (
+              <span className="font-math italic">s = θ</span>).
+            </p>
+            <p className="min-h-[30px] sm:min-h-[16px] text-teal-800/90 dark:text-teal-300/90 font-medium">
+              {state.angleDeg === 360
+                ? 'Pada 2π (360°), busur telah menempuh satu keliling penuh 2π ≈ 6.2832.'
+                : state.angleDeg === 0
+                  ? 'Pada 0 rad (0°), belum ada busur yang ditempuh (s = 0).'
+                  : state.isOneRadian
+                    ? 'Pada 1 rad (≈ 57.2958°), panjang busur tepat sama dengan jari-jari (s = r = 1).'
+                    : `Pada ${state.angleDegFormatted}°, panjang busur yang ditempuh adalah s ≈ ${state.arcLength.toFixed(4)} satuan.`}
+            </p>
+          </div>
         </div>
       )}
 

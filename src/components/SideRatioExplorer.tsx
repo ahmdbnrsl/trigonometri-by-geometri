@@ -1,8 +1,19 @@
-import React from 'react';
-import { TrigMode, TrigState } from '../math/trigMath';
+import React, { useMemo, useRef } from 'react';
+import { SymbolicValue, TrigMode, TrigState } from '../math/trigMath';
 import { AngleUnit, formatAnglePlain } from '../math/radianMath';
+import {
+  AnnotationSpec,
+  estimateSvgTextWidth,
+  ObstacleSpec,
+  solveAnnotationLayout,
+} from '../math/annotationLayout';
 import { VisualizationSettingsState } from '../types';
-import { MathFraction, SvgSymbolicBadge, SymbolicExpr } from './MathDisplay';
+import {
+  MathFraction,
+  measureSvgSymbolicBadge,
+  SvgSymbolicBadge,
+  SymbolicExpr,
+} from './MathDisplay';
 
 interface SideRatioExplorerProps {
   state: TrigState;
@@ -19,6 +30,7 @@ export function SideRatioExplorer({
   settings,
   isDark,
 }: SideRatioExplorerProps) {
+  const prevPlacementsRef = useRef<Map<string, string>>(new Map());
   const refAngleLabel = formatAnglePlain(state.referenceAngleDeg, angleUnit, { compactBoth: true });
   const mainAngleLabel = formatAnglePlain(state.angleDeg, angleUnit, { compactBoth: true });
   const sinHighlighted = mode === 'sin' || mode === 'tan';
@@ -34,6 +46,7 @@ export function SideRatioExplorer({
         muted: '#64748B',
         fill: 'rgba(96, 165, 250, 0.08)',
         badgeBg: 'rgba(15, 23, 42, 0.92)',
+        badgeStroke: '#334155',
       }
     : {
         cos: '#EA580C',
@@ -43,26 +56,27 @@ export function SideRatioExplorer({
         muted: '#64748B',
         fill: 'rgba(37, 99, 235, 0.06)',
         badgeBg: 'rgba(248, 250, 252, 0.94)',
+        badgeStroke: '#CBD5E1',
       };
 
   // Compute proportional right triangle geometry matching the reference triangle's real proportions
   const svgW = 360;
   const svgH = 228;
-  const maxTriW = 160;
-  const maxTriH = 136;
+  const maxTriW = 148;
+  const maxTriH = 128;
 
   // Real ratios from reference angle α: cos(α) = sideX, sin(α) = sideY
   const scale = Math.min(
     state.sideX > 0.001 ? maxTriW / state.sideX : maxTriW,
     state.sideY > 0.001 ? maxTriH / state.sideY : maxTriH,
-    166
+    158
   );
   const drawW = Math.max(22, state.sideX * scale);
   const drawH = Math.max(22, state.sideY * scale);
 
-  // Center the triangle inside the SVG viewport leaving room for symbolic fraction labels
-  const baseLeftX = (svgW - drawW) / 2 - 14;
-  const baseY = (svgH + drawH) / 2 - 4;
+  // Center the triangle inside the SVG viewport leaving room for symbolic labels on all sides
+  const baseLeftX = (svgW - drawW) / 2 - 10;
+  const baseY = (svgH + drawH) / 2 - 8;
   const rightX = baseLeftX + drawW;
   const topY = baseY - drawH;
 
@@ -75,16 +89,196 @@ export function SideRatioExplorer({
   const arcEndX = baseLeftX + alphaArcR * Math.cos(alphaRad);
   const arcEndY = baseY - alphaArcR * Math.sin(alphaRad);
 
-  // Position α label cleanly outside bottom-left vertex so it never overlaps hypotenuse or right angle
-  const alphaTextX = baseLeftX - 10;
-  const alphaTextY = baseY + 18;
+  const alphaFontSize = angleUnit === 'both' ? 10.5 : 12.5;
+  const alphaFullText = refAngleLabel.startsWith('≈')
+    ? `α ${refAngleLabel}`
+    : `α = ${refAngleLabel}`;
+  const alphaW = estimateSvgTextWidth(alphaFullText, alphaFontSize, false) + 12;
+  const alphaH = alphaFontSize + 8;
 
-  const renderVal = (val: typeof state.absX) =>
+  const miringText = 'Miring (r = 1)';
+  const miringW = estimateSvgTextWidth(miringText, 11.5, false) + 10;
+  const miringH = 20;
+
+  const sampingMetrics = useMemo(
+    () => measureSvgSymbolicBadge(state.absX, 11.5, settings.showExactValues, 'Samping = '),
+    [state.absX, settings.showExactValues]
+  );
+  const depanMetrics = useMemo(
+    () => measureSvgSymbolicBadge(state.absY, 11.5, settings.showExactValues, 'Depan = '),
+    [state.absY, settings.showExactValues]
+  );
+
+  // Dynamic collision-aware layout for the 4 labels inside the 360×228 triangle SVG
+  const placedLabels = useMemo(() => {
+    const bounds = { x: 0, y: 0, width: svgW, height: svgH };
+    const obstacles: ObstacleSpec[] = [
+      // Triangle sides
+      { kind: 'segment', segment: { x1: baseLeftX, y1: baseY, x2: rightX, y2: baseY }, weight: 420, margin: 3 },
+      { kind: 'segment', segment: { x1: rightX, y1: baseY, x2: rightX, y2: topY }, weight: 420, margin: 3 },
+      { kind: 'segment', segment: { x1: baseLeftX, y1: baseY, x2: rightX, y2: topY }, weight: 420, margin: 3 },
+      // Vertices & right-angle square
+      { kind: 'circle', cx: baseLeftX, cy: baseY, r: 6, weight: 2800, margin: 3 },
+      { kind: 'circle', cx: rightX, cy: baseY, r: 6, weight: 2800, margin: 3 },
+      { kind: 'circle', cx: rightX, cy: topY, r: 6, weight: 2800, margin: 3 },
+      {
+        kind: 'rect',
+        rect: { x: rightX - ra, y: baseY - ra, width: ra, height: ra },
+        weight: 1800,
+        padding: 2,
+      },
+      // Reference angle arc
+      {
+        kind: 'circle',
+        cx: baseLeftX + alphaArcR * Math.cos(alphaRad / 2),
+        cy: baseY - alphaArcR * Math.sin(alphaRad / 2),
+        r: 5,
+        weight: 1400,
+        margin: 2,
+      },
+    ];
+
+    const midBaseX = (baseLeftX + rightX) / 2;
+    const midVertY = (baseY + topY) / 2;
+    const midHypX = (baseLeftX + rightX) / 2;
+    const midHypY = (baseY + topY) / 2;
+    const hypLen = Math.hypot(drawW, drawH);
+    // Outward normal to hypotenuse (pointing upper-left)
+    const hypNx = -drawH / hypLen;
+    const hypNy = -drawW / hypLen;
+
+    const specs: AnnotationSpec[] = [
+      {
+        id: 'depan',
+        priority: sinHighlighted ? 96 : 82,
+        width: depanMetrics.width,
+        height: depanMetrics.height,
+        anchor: { x: rightX, y: midVertY },
+        candidates: [
+          { key: 'right-mid', cx: rightX + depanMetrics.width / 2 + 12, cy: midVertY, preferredPenalty: 0 },
+          { key: 'right-up', cx: rightX + depanMetrics.width / 2 + 12, cy: midVertY - 22, preferredPenalty: 7 },
+          { key: 'right-down', cx: rightX + depanMetrics.width / 2 + 12, cy: midVertY + 22, preferredPenalty: 7 },
+          { key: 'above-top', cx: rightX + 18, cy: topY - depanMetrics.height / 2 - 12, preferredPenalty: 14, needsLeader: true },
+        ],
+        allowLeaderLine: true,
+        leaderThreshold: 22,
+      },
+      {
+        id: 'samping',
+        priority: cosHighlighted ? 94 : 80,
+        width: sampingMetrics.width,
+        height: sampingMetrics.height,
+        anchor: { x: midBaseX, y: baseY },
+        candidates: [
+          { key: 'below-mid', cx: midBaseX + 10, cy: baseY + sampingMetrics.height / 2 + 14, preferredPenalty: 0 },
+          { key: 'below-right', cx: rightX + 10, cy: baseY + sampingMetrics.height / 2 + 16, preferredPenalty: 6 },
+          { key: 'below-far-right', cx: rightX + 26, cy: baseY + sampingMetrics.height / 2 + 22, preferredPenalty: 12, needsLeader: drawW < 42 },
+          { key: 'below-left', cx: baseLeftX + 14, cy: baseY + sampingMetrics.height / 2 + 18, preferredPenalty: 12 },
+        ],
+        allowLeaderLine: true,
+        leaderThreshold: 24,
+      },
+      {
+        id: 'alpha',
+        priority: 88,
+        width: alphaW,
+        height: alphaH,
+        anchor: { x: baseLeftX, y: baseY },
+        candidates: [
+          { key: 'left-below', cx: baseLeftX - alphaW / 2 - 10, cy: baseY + 12, preferredPenalty: 0 },
+          { key: 'left-mid', cx: baseLeftX - alphaW / 2 - 12, cy: baseY - 2, preferredPenalty: 3 },
+          { key: 'left-above', cx: baseLeftX - alphaW / 2 - 12, cy: baseY - 18, preferredPenalty: 6 },
+          { key: 'far-left', cx: baseLeftX - alphaW / 2 - 18, cy: baseY - 28, preferredPenalty: 12, needsLeader: true },
+          { key: 'below-vertex', cx: baseLeftX - 18, cy: baseY + alphaH / 2 + 20, preferredPenalty: 16, needsLeader: true },
+        ],
+        allowLeaderLine: true,
+        leaderThreshold: 24,
+      },
+      {
+        id: 'miring',
+        priority: hypHighlighted ? 86 : 74,
+        width: miringW,
+        height: miringH,
+        anchor: { x: midHypX, y: midHypY },
+        candidates: [
+          {
+            key: 'perp-ul',
+            cx: midHypX + hypNx * (miringW * 0.44 + 10),
+            cy: midHypY + hypNy * (miringH * 0.5 + 14),
+            preferredPenalty: 0,
+          },
+          {
+            key: 'left-upper',
+            cx: midHypX - miringW / 2 - 14,
+            cy: midHypY - 14,
+            preferredPenalty: 4,
+          },
+          {
+            key: 'above-hyp',
+            cx: midHypX - 12,
+            cy: topY - 16,
+            preferredPenalty: 10,
+            needsLeader: true,
+          },
+          {
+            key: 'left-mid',
+            cx: baseLeftX - miringW / 2 - 8,
+            cy: midVertY - 10,
+            preferredPenalty: 14,
+            needsLeader: true,
+          },
+        ],
+        allowLeaderLine: true,
+        leaderThreshold: 26,
+      },
+    ];
+
+    const solved = solveAnnotationLayout(specs, obstacles, bounds, {
+      padding: 5,
+      prevPlacements: prevPlacementsRef.current,
+      hysteresisBonus: 14,
+      boundMargin: 6,
+      enableFallbackSearch: true,
+    });
+    const nextPrev = new Map<string, string>();
+    solved.forEach((v, k) => nextPrev.set(k, v.candidateKey));
+    prevPlacementsRef.current = nextPrev;
+    return solved;
+  }, [
+    baseLeftX,
+    baseY,
+    rightX,
+    topY,
+    drawW,
+    drawH,
+    ra,
+    alphaArcR,
+    alphaRad,
+    alphaW,
+    alphaH,
+    miringW,
+    miringH,
+    depanMetrics,
+    sampingMetrics,
+    sinHighlighted,
+    cosHighlighted,
+    hypHighlighted,
+  ]);
+
+  const placedDepan = placedLabels.get('depan');
+  const placedSamping = placedLabels.get('samping');
+  const placedAlpha = placedLabels.get('alpha');
+  const placedMiring = placedLabels.get('miring');
+
+  const isDisplayedExact = (val: SymbolicValue) =>
+    val.isUndefined || (settings.showExactValues && val.isExact) || val.isDecimalExact;
+
+  const renderVal = (val: SymbolicValue, includeApproxPrefix = true) =>
     settings.showExactValues && val.isExact ? (
       <SymbolicExpr value={val} size="sm" />
     ) : (
       <span className="font-mono-tabular text-xs">
-        {val.isDecimalExact ? '' : '≈'}
+        {includeApproxPrefix && !val.isDecimalExact ? '≈' : ''}
         {val.decimalText}
       </span>
     );
@@ -92,6 +286,7 @@ export function SideRatioExplorer({
   return (
     <section
       aria-label="Eksplorasi Perbandingan Sisi Segitiga"
+      data-testid="side-ratio-section"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4"
     >
       <div className="space-y-1">
@@ -108,8 +303,8 @@ export function SideRatioExplorer({
         </p>
       </div>
 
-      {/* Dynamic Secondary Proportional Right Triangle — locked responsive container height across quadrant & axis angles */}
-      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 p-3 flex items-center justify-center min-h-[212px] sm:min-h-[240px]">
+      {/* Dynamic Secondary Proportional Right Triangle — locked container height across quadrant & axis angles */}
+      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 p-3 flex items-center justify-center h-[238px] sm:h-[246px]">
         {state.isAxisAngle ? (
           <div className="px-3 text-center space-y-1.5">
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -152,19 +347,37 @@ export function SideRatioExplorer({
               stroke={colors.alpha}
               strokeWidth={2.2}
             />
-            <text
-              x={alphaTextX}
-              y={alphaTextY}
-              fontFamily="var(--font-math)"
-              fontStyle="italic"
-              fontWeight={700}
-              fontSize={angleUnit === 'both' ? 11 : 13}
-              fill={colors.alpha}
-              textAnchor="end"
-              dominantBaseline="central"
-            >
-              α = {refAngleLabel}
-            </text>
+            {placedAlpha && (
+              <g style={{ pointerEvents: 'none' }}>
+                {placedAlpha.needsLeader && (
+                  <line
+                    x1={placedAlpha.leaderFrom.x}
+                    y1={placedAlpha.leaderFrom.y}
+                    x2={placedAlpha.leaderTo.x}
+                    y2={placedAlpha.leaderTo.y}
+                    stroke={colors.alpha}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    opacity={0.75}
+                  />
+                )}
+                <g data-annotation-id="sr-alpha">
+                  <text
+                    x={placedAlpha.cx}
+                    y={placedAlpha.cy}
+                    fontFamily="var(--font-math)"
+                    fontStyle="italic"
+                    fontWeight={700}
+                    fontSize={alphaFontSize}
+                    fill={colors.alpha}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                  >
+                    {alphaFullText}
+                  </text>
+                </g>
+              </g>
+            )}
 
             {/* Samping (Adjacent / Horizontal) — Orange */}
             <line
@@ -177,16 +390,36 @@ export function SideRatioExplorer({
               strokeLinecap="round"
               opacity={cosHighlighted ? 1 : 0.3}
             />
-            <SvgSymbolicBadge
-              value={state.absX}
-              cx={(baseLeftX + rightX) / 2 + 12}
-              cy={baseY + 26}
-              fill={colors.cos}
-              prefix="Samping = "
-              fontSize={11.5}
-              showExact={settings.showExactValues}
-              opacity={cosHighlighted ? 1 : 0.45}
-            />
+            {placedSamping && (
+              <>
+                {placedSamping.needsLeader && (
+                  <line
+                    x1={placedSamping.leaderFrom.x}
+                    y1={placedSamping.leaderFrom.y}
+                    x2={placedSamping.leaderTo.x}
+                    y2={placedSamping.leaderTo.y}
+                    stroke={colors.cos}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    opacity={cosHighlighted ? 0.85 : 0.45}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+                <SvgSymbolicBadge
+                  value={state.absX}
+                  cx={placedSamping.cx}
+                  cy={placedSamping.cy}
+                  fill={colors.cos}
+                  prefix="Samping = "
+                  fontSize={11.5}
+                  showExact={settings.showExactValues}
+                  bgFill={colors.badgeBg}
+                  bgStroke={cosHighlighted ? colors.cos : colors.badgeStroke}
+                  opacity={cosHighlighted ? 1 : 0.55}
+                  dataAnnotationId="sr-samping"
+                />
+              </>
+            )}
 
             {/* Depan (Opposite / Vertical) — Green */}
             <line
@@ -199,16 +432,36 @@ export function SideRatioExplorer({
               strokeLinecap="round"
               opacity={sinHighlighted ? 1 : 0.3}
             />
-            <SvgSymbolicBadge
-              value={state.absY}
-              cx={Math.min(svgW - 44, rightX + 46)}
-              cy={(baseY + topY) / 2}
-              fill={colors.sin}
-              prefix="Depan = "
-              fontSize={11.5}
-              showExact={settings.showExactValues}
-              opacity={sinHighlighted ? 1 : 0.45}
-            />
+            {placedDepan && (
+              <>
+                {placedDepan.needsLeader && (
+                  <line
+                    x1={placedDepan.leaderFrom.x}
+                    y1={placedDepan.leaderFrom.y}
+                    x2={placedDepan.leaderTo.x}
+                    y2={placedDepan.leaderTo.y}
+                    stroke={colors.sin}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    opacity={sinHighlighted ? 0.85 : 0.45}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+                <SvgSymbolicBadge
+                  value={state.absY}
+                  cx={placedDepan.cx}
+                  cy={placedDepan.cy}
+                  fill={colors.sin}
+                  prefix="Depan = "
+                  fontSize={11.5}
+                  showExact={settings.showExactValues}
+                  bgFill={colors.badgeBg}
+                  bgStroke={sinHighlighted ? colors.sin : colors.badgeStroke}
+                  opacity={sinHighlighted ? 1 : 0.55}
+                  dataAnnotationId="sr-depan"
+                />
+              </>
+            )}
 
             {/* Miring (Hypotenuse / r = 1) — Blue */}
             <line
@@ -221,18 +474,36 @@ export function SideRatioExplorer({
               strokeLinecap="round"
               opacity={hypHighlighted ? 1 : 0.3}
             />
-            <text
-              x={(baseLeftX + rightX) / 2 - 14}
-              y={(baseY + topY) / 2 - 14}
-              textAnchor="end"
-              dominantBaseline="central"
-              fontSize={11.5}
-              fontWeight={600}
-              fill={colors.hyp}
-              opacity={hypHighlighted ? 1 : 0.45}
-            >
-              Miring (r = 1)
-            </text>
+            {placedMiring && (
+              <g style={{ pointerEvents: 'none' }}>
+                {placedMiring.needsLeader && (
+                  <line
+                    x1={placedMiring.leaderFrom.x}
+                    y1={placedMiring.leaderFrom.y}
+                    x2={placedMiring.leaderTo.x}
+                    y2={placedMiring.leaderTo.y}
+                    stroke={colors.hyp}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    opacity={hypHighlighted ? 0.8 : 0.45}
+                  />
+                )}
+                <g data-annotation-id="sr-miring">
+                  <text
+                    x={placedMiring.cx}
+                    y={placedMiring.cy}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={11.5}
+                    fontWeight={600}
+                    fill={colors.hyp}
+                    opacity={hypHighlighted ? 1 : 0.55}
+                  >
+                    {miringText}
+                  </text>
+                </g>
+              </g>
+            )}
           </svg>
         )}
       </div>
@@ -241,7 +512,7 @@ export function SideRatioExplorer({
       <div className="space-y-3">
         {mode === 'sin' && (
           <div className="space-y-2 text-sm">
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+            <div className="min-h-[84px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
               {!state.isAxisAngle ? (
                 <>
                   <span className="font-math font-semibold">
@@ -258,15 +529,15 @@ export function SideRatioExplorer({
                     denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
                     size="sm"
                   />
-                  <span className="font-math">=</span>
+                  <span className="font-math">{isDisplayedExact(state.absY) ? '=' : '≈'}</span>
                   <MathFraction
-                    numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.absY)}</span>}
+                    numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.absY, false)}</span>}
                     denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
                     size="sm"
                   />
-                  <span className="font-math">{state.refSin.isExact ? '=' : '≈'}</span>
+                  <span className="font-math">{isDisplayedExact(state.refSin) ? '=' : '≈'}</span>
                   <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                    {renderVal(state.refSin)}
+                    {renderVal(state.refSin, false)}
                   </span>
                 </>
               ) : (
@@ -276,7 +547,7 @@ export function SideRatioExplorer({
               )}
             </div>
 
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[92px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 sin <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -285,19 +556,19 @@ export function SideRatioExplorer({
                 denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
                 size="sm"
               />
-              <span className="font-math">=</span>
+              <span className="font-math">{isDisplayedExact(state.sin) ? '=' : '≈'}</span>
               <MathFraction
-                numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.sin)}</span>}
+                numerator={<span className="text-emerald-600 dark:text-emerald-400">{renderVal(state.sin, false)}</span>}
                 denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
                 size="sm"
               />
-              <span className="font-math">{state.sin.isExact ? '=' : '≈'}</span>
+              <span className="font-math">{isDisplayedExact(state.sin) ? '=' : '≈'}</span>
               <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                {renderVal(state.sin)}
+                {renderVal(state.sin, false)}
               </span>
             </div>
 
-            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[84px] sm:min-h-[60px] lg:min-h-[78px] xl:min-h-[60px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Sinus menyatakan posisi vertikal (<span className="font-math italic text-emerald-600 dark:text-emerald-400 font-semibold">y</span>) terhadap jari-jari (<span className="font-math italic text-blue-600 dark:text-blue-400 font-semibold">r</span>). Titik di atas sumbu horizontal menghasilkan sinus positif, sedangkan titik di bawah menghasilkan sinus negatif.
             </p>
           </div>
@@ -305,7 +576,7 @@ export function SideRatioExplorer({
 
         {mode === 'cos' && (
           <div className="space-y-2 text-sm">
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+            <div className="min-h-[84px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
               {!state.isAxisAngle ? (
                 <>
                   <span className="font-math font-semibold">
@@ -322,15 +593,15 @@ export function SideRatioExplorer({
                     denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
                     size="sm"
                   />
-                  <span className="font-math">=</span>
+                  <span className="font-math">{isDisplayedExact(state.absX) ? '=' : '≈'}</span>
                   <MathFraction
-                    numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.absX)}</span>}
+                    numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.absX, false)}</span>}
                     denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
                     size="sm"
                   />
-                  <span className="font-math">{state.refCos.isExact ? '=' : '≈'}</span>
+                  <span className="font-math">{isDisplayedExact(state.refCos) ? '=' : '≈'}</span>
                   <span className="font-semibold text-orange-700 dark:text-orange-400">
-                    {renderVal(state.refCos)}
+                    {renderVal(state.refCos, false)}
                   </span>
                 </>
               ) : (
@@ -340,7 +611,7 @@ export function SideRatioExplorer({
               )}
             </div>
 
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[92px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 cos <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -349,19 +620,19 @@ export function SideRatioExplorer({
                 denominator={<span className="italic text-blue-600 dark:text-blue-400">r</span>}
                 size="sm"
               />
-              <span className="font-math">=</span>
+              <span className="font-math">{isDisplayedExact(state.cos) ? '=' : '≈'}</span>
               <MathFraction
-                numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.cos)}</span>}
+                numerator={<span className="text-orange-600 dark:text-orange-400">{renderVal(state.cos, false)}</span>}
                 denominator={<span className="text-blue-600 dark:text-blue-400">1</span>}
                 size="sm"
               />
-              <span className="font-math">{state.cos.isExact ? '=' : '≈'}</span>
+              <span className="font-math">{isDisplayedExact(state.cos) ? '=' : '≈'}</span>
               <span className="font-semibold text-orange-700 dark:text-orange-400">
-                {renderVal(state.cos)}
+                {renderVal(state.cos, false)}
               </span>
             </div>
 
-            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[84px] sm:min-h-[60px] lg:min-h-[78px] xl:min-h-[60px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Cosinus menyatakan posisi horizontal (<span className="font-math italic text-orange-600 dark:text-orange-400 font-semibold">x</span>) terhadap jari-jari (<span className="font-math italic text-blue-600 dark:text-blue-400 font-semibold">r</span>). Titik di sebelah kanan sumbu vertikal menghasilkan cosinus positif, sedangkan titik di sebelah kiri menghasilkan cosinus negatif.
             </p>
           </div>
@@ -369,7 +640,7 @@ export function SideRatioExplorer({
 
         {mode === 'tan' && (
           <div className="space-y-2 text-sm">
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
+            <div className="min-h-[84px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-800 dark:text-slate-200">
               {!state.isAxisAngle ? (
                 <>
                   <span className="font-math font-semibold">
@@ -386,9 +657,9 @@ export function SideRatioExplorer({
                     denominator={<span className="text-orange-600 dark:text-orange-400">|x|</span>}
                     size="sm"
                   />
-                  <span className="font-math">{state.refTan.isExact ? '=' : '≈'}</span>
+                  <span className="font-math">{isDisplayedExact(state.refTan) ? '=' : '≈'}</span>
                   <span className="font-semibold text-violet-700 dark:text-violet-400">
-                    {renderVal(state.refTan)}
+                    {renderVal(state.refTan, false)}
                   </span>
                 </>
               ) : (
@@ -398,7 +669,7 @@ export function SideRatioExplorer({
               )}
             </div>
 
-            <div className="min-h-[60px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
+            <div className="min-h-[92px] flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white">
               <span className="font-math font-semibold">
                 tan <span className="italic text-violet-600 dark:text-violet-400">θ</span> =
               </span>
@@ -413,19 +684,19 @@ export function SideRatioExplorer({
                 denominator={<span className="text-orange-600 dark:text-orange-400">cos θ</span>}
                 size="sm"
               />
-              <span className="font-math">{state.tan.isUndefined || state.tan.isExact ? '=' : '≈'}</span>
+              <span className="font-math">{isDisplayedExact(state.tan) ? '=' : '≈'}</span>
               {state.tan.isUndefined ? (
                 <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
                   Tidak Terdefinisi (x = 0)
                 </span>
               ) : (
                 <span className="font-semibold text-violet-700 dark:text-violet-400">
-                  {renderVal(state.tan)}
+                  {renderVal(state.tan, false)}
                 </span>
               )}
             </div>
 
-            <p className="min-h-[54px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="min-h-[84px] sm:min-h-[60px] lg:min-h-[78px] xl:min-h-[60px] text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Tangen adalah rasio perpindahan vertikal (<span className="font-math italic text-emerald-600 dark:text-emerald-400 font-semibold">y</span>) terhadap horizontal (<span className="font-math italic text-orange-600 dark:text-orange-400 font-semibold">x</span>). Nilainya positif saat <span className="font-math italic">x</span> dan <span className="font-math italic">y</span> bertanda sama, negatif saat berlawanan tanda, dan tidak terdefinisi saat <span className="font-math italic">x</span> = 0.
             </p>
           </div>
