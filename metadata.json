@@ -1,0 +1,6 @@
+{
+  "name": "Trigonometry Interactive Lab",
+  "description": "Laboratorium interaktif trigonometri untuk memahami lingkaran satuan, koordinat Kartesius, sudut acuan, segitiga siku-siku, dan nilai simbolik eksak secara intuitif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
