@@ -80,20 +80,31 @@ export function UnitCircleCanvas({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [containerWidth, setContainerWidth] = useState<number>(480);
+  const [isCompact, setIsCompact] = useState<boolean>(false);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    let frameId: number | null = null;
     const observer = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
-      if (w && w > 0) setContainerWidth(w);
+      if (!w || w <= 0) return;
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        setIsCompact((prev) => {
+          if (prev && w > 416) return false;
+          if (!prev && w < 404) return true;
+          return prev;
+        });
+      });
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
   }, []);
-
-  const isCompact = containerWidth < 410;
 
   // Consistent color tokens tuned for WCAG AA contrast in both Light and Dark modes
   const colors = isDark

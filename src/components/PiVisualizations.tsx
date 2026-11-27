@@ -389,13 +389,13 @@ interface CircumferenceUnrollVisualProps {
 export function CircumferenceUnrollVisual({ radius, isDark }: CircumferenceUnrollVisualProps) {
   const [isUnrolled, setIsUnrolled] = useState(false);
   const [progress, setProgress] = useState(0); // 0 = circle, 1 = completely unrolled
+  const progressRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const target = isUnrolled ? 1 : 0;
-    const startVal = progress;
+    const startVal = progressRef.current;
     if (Math.abs(target - startVal) < 1e-4) {
-      setProgress(target);
       return;
     }
     const duration = 680;
@@ -406,20 +406,23 @@ export function CircumferenceUnrollVisual({ radius, isDark }: CircumferenceUnrol
       const rawT = Math.min(1, elapsed / duration);
       // Smooth cubic ease-in-out
       const eased = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
-      const next = startVal + (target - startVal) * eased;
+      const next = rawT < 1 ? startVal + (target - startVal) * eased : target;
+      progressRef.current = next;
       setProgress(next);
       if (rawT < 1) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
-        setProgress(target);
+        rafRef.current = null;
       }
     };
 
     rafRef.current = requestAnimationFrame(tick);
     return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isUnrolled]);
 
   // Fixed SVG coordinate geometry preserving exact π : 1 scale (K = π · d) with full margins on both sides

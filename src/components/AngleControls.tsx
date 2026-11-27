@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { SPECIAL_ANGLES } from '../math/trigMath';
 import {
@@ -19,6 +19,13 @@ interface AngleControlsProps {
   onAngleChange: (newDeg: number) => void;
 }
 
+interface InputDraft {
+  text: string;
+  baseDeg: number;
+  baseUnit: AngleUnit;
+  error: string | null;
+}
+
 function getDisplayInputValue(angleDeg: number, angleUnit: AngleUnit): string {
   if (angleUnit === 'rad') {
     const sym = computeRadianSymbolic(angleDeg);
@@ -28,57 +35,67 @@ function getDisplayInputValue(angleDeg: number, angleUnit: AngleUnit): string {
 }
 
 export function AngleControls({ angleDeg, angleUnit, onAngleChange }: AngleControlsProps) {
-  const [inputValue, setInputValue] = useState<string>(() =>
-    getDisplayInputValue(angleDeg, angleUnit)
-  );
-  const [inputError, setInputError] = useState<string | null>(null);
-  const isFocusedRef = useRef(false);
+  const [draft, setDraft] = useState<InputDraft | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
   const skipNextBlurRef = useRef(false);
 
-  useEffect(() => {
-    if (!isFocusedRef.current) {
-      setInputValue(getDisplayInputValue(angleDeg, angleUnit));
-      setInputError(null);
-    }
-  }, [angleDeg, angleUnit]);
+  // Derive displayed value & error directly without useEffect setState cascades
+  const activeDraft =
+    draft && (isFocused || (draft.baseDeg === angleDeg && draft.baseUnit === angleUnit))
+      ? draft
+      : null;
+  const inputValue = activeDraft ? activeDraft.text : getDisplayInputValue(angleDeg, angleUnit);
+  const inputError = activeDraft?.error ?? null;
 
   const commitRawInput = (raw: string) => {
     const trimmed = raw.trim();
     if (trimmed === '') {
-      setInputValue(getDisplayInputValue(angleDeg, angleUnit));
-      setInputError(null);
+      setDraft(null);
       return;
     }
     const res = parseAngleInput(trimmed, angleUnit);
     if (res.ok) {
-      setInputError(null);
       onAngleChange(res.angleDeg);
-      setInputValue(getDisplayInputValue(res.angleDeg, angleUnit));
+      setDraft(null);
     } else {
-      setInputError(res.error);
+      setDraft({
+        text: raw,
+        baseDeg: angleDeg,
+        baseUnit: angleUnit,
+        error: res.error,
+      });
     }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    setInputValue(raw);
     if (raw.trim() === '') {
-      setInputError(null);
+      setDraft({ text: raw, baseDeg: angleDeg, baseUnit: angleUnit, error: null });
       return;
     }
     const res = parseAngleInput(raw, angleUnit);
     if (res.ok) {
-      setInputError(null);
       onAngleChange(res.angleDeg);
+      setDraft({ text: raw, baseDeg: res.angleDeg, baseUnit: angleUnit, error: null });
+    } else {
+      setDraft({ text: raw, baseDeg: angleDeg, baseUnit: angleUnit, error: null });
     }
   };
 
   const handleInputFocus = () => {
-    isFocusedRef.current = true;
+    setIsFocused(true);
+    if (!activeDraft) {
+      setDraft({
+        text: getDisplayInputValue(angleDeg, angleUnit),
+        baseDeg: angleDeg,
+        baseUnit: angleUnit,
+        error: null,
+      });
+    }
   };
 
   const handleInputBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    isFocusedRef.current = false;
+    setIsFocused(false);
     if (skipNextBlurRef.current) {
       skipNextBlurRef.current = false;
       return;
@@ -93,15 +110,14 @@ export function AngleControls({ angleDeg, angleUnit, onAngleChange }: AngleContr
       skipNextBlurRef.current = true;
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
-      setInputValue(getDisplayInputValue(angleDeg, angleUnit));
-      setInputError(null);
+      setDraft(null);
       skipNextBlurRef.current = true;
       e.currentTarget.blur();
     }
   };
 
   const handleStep = (direction: -1 | 1) => {
-    setInputError(null);
+    setDraft(null);
     if (angleUnit === 'rad') {
       const currentRad = (angleDeg * Math.PI) / 180;
       const nextRad = Math.max(0, Math.min(TWO_PI, Math.round((currentRad + direction * 0.1) * 100) / 100));
@@ -221,7 +237,7 @@ export function AngleControls({ angleDeg, angleUnit, onAngleChange }: AngleContr
             step={1}
             value={sliderDegValue}
             onChange={(e) => {
-              setInputError(null);
+              setDraft(null);
               onAngleChange(Number(e.target.value));
             }}
             aria-valuetext={`${formatDegreeNumber(angleDeg)} derajat (${computeRadianSymbolic(angleDeg).plainText} radian)`}
@@ -281,7 +297,7 @@ export function AngleControls({ angleDeg, angleUnit, onAngleChange }: AngleContr
                 key={preset}
                 type="button"
                 onClick={() => {
-                  setInputError(null);
+                  setDraft(null);
                   onAngleChange(preset);
                 }}
                 aria-pressed={isActive}
@@ -328,7 +344,7 @@ export function AngleControls({ angleDeg, angleUnit, onAngleChange }: AngleContr
             type="button"
             data-testid="preset-one-radian"
             onClick={() => {
-              setInputError(null);
+              setDraft(null);
               onAngleChange(ONE_RADIAN_DEG);
             }}
             aria-pressed={isOneRadActive}
